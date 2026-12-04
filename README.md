@@ -49,7 +49,7 @@ Boot the NixOS 26.11 minimal ISO, then:
 ```sh
 sudo -i
 nix-shell -p git pciutils
-git clone https://github.com/<you>/llama-box /tmp/llama-box
+git clone https://github.com/SamAltmaniac/llama-box /tmp/llama-box
 cd /tmp/llama-box
 
 lspci -Dnn | grep -i nvidia      # PCI addresses + vendor:device IDs
@@ -65,6 +65,8 @@ Edit `settings.nix`:
 - `llm.hfRepo` / `llm.hfFile`: the real GGUF repo and quant name
 
 Flakes only see tracked files, so run `git add -A` after editing.
+
+> **This repo is public.** Everything in `settings.nix` is published when you push. That includes the disk ID, the PCI layout and your SSH *public* keys, which is fine. Never put private keys, tokens or real passwords in it. `initialPassword` is only a first-boot placeholder, so change it with `passwd`.
 
 ## 2. Install
 
@@ -90,8 +92,9 @@ The first build compiles llama.cpp with CUDA twice (host + guest) and the 580 ke
 sudo mv /home/llama-box ~/llama-box && sudo chown -R $USER: ~/llama-box
 cd ~/llama-box
 passwd
-git remote set-url origin git@github.com:<you>/llama-box.git
-git commit -am "llama: install" && git push    # includes flake.lock
+# Pushing needs SSH (or a token); cloning/pulling doesn't, since the repo is public.
+git remote set-url origin git@github.com:SamAltmaniac/llama-box.git
+git add -A && git commit -m "llama: settings + flake.lock" && git push
 ```
 
 From now on, edit, commit, then rebuild:
@@ -100,10 +103,10 @@ From now on, edit, commit, then rebuild:
 nixos-rebuild switch --flake ~/llama-box#llama --sudo
 ```
 
-Or on a fresh install from a pushed repo:
+Or rebuild straight from GitHub, with no checkout or token needed:
 
 ```sh
-nixos-rebuild switch --flake github:<you>/llama-box#llama --sudo
+nixos-rebuild switch --flake github:SamAltmaniac/llama-box#llama --sudo
 ```
 
 Updating llama.cpp to the latest master:
