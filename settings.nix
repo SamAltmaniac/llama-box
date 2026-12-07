@@ -54,47 +54,75 @@
   llm = {
     modelDir = "/opt/models";
 
-    # Model: Qwen4-35B-A3B (35B total / 3B active MoE, + 20B n-gram embedding
-    # + 2B MTP; HF lists it as "56B"). Unsloth Dynamic GGUFs:
-    #   https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF
-    #
-    # Quant         file    ≈ on GPUs*   notes
-    # UD-Q4_K_XL    36.2 GB  ~23 GB      lots of context headroom
-    # UD-Q5_K_XL    43.2 GB  ~28 GB      ← default: near-lossless, ~14 GB spare for KV
-    # UD-Q6_K_XL    52.2 GB  ~34 GB      >50 GB, so probably split into parts
-    #                                    (fetch service only downloads one file)
-    # Q8_0          60.0 GB  ~39 GB      no realistic room for context
-    # * Estimate: the files include the 20B n-gram table, which llama.cpp keeps
-    #   in host RAM / mmap, so roughly 60-65% of each file goes to VRAM. The
-    #   llama-server load log shows the real split; check it on first start.
-    #
-    # - MTP is built into every quant ("MTP (optional) is built into every
-    #   quant"), so skip the separate "MTP Q8_0" (2.01 GB) file.
-    # - The model card shows labels and sizes, not exact filenames. This
-    #   follows Unsloth's usual naming; check the Files tab. If the GGUF sits in
-    #   a subfolder, include it, e.g. "UD-Q5_K_XL/Qwen4-...gguf". The download
-    #   keeps the folder, so the model path still matches.
-    # - Unsloth's card says the n-gram ("Engram") table can be offloaded to SSD.
-    #   llama.cpp gets the same effect by memory-mapping it, so its rows page
-    #   into RAM only as tokens use them.
-    hfRepo = "unsloth/Qwen4-35B-A3B-GGUF";
-    hfFile = "Qwen4-35B-A3B-UD-Q5_K_XL.gguf";
+    # Which entry of `models` llama-server runs. Switch by changing this and
+    # rebuilding; the GGUF is downloaded on first use into modelDir/<name>/.
+    model = "qwen4-35b";
+
+    # Model profiles. Sizes are from the Hugging Face file lists (Dec 2026).
+    #   repo     Hugging Face repo
+    #   include  download patterns (a whole subfolder for split GGUFs)
+    #   file     the GGUF to load (first part, for split files)
+    #   context  context size for this model
+    #   args     extra llama-server flags for this model only
+    models = {
+      # Qwen4-35B-A3B: 35B total / 3B active MoE, + 20B n-gram embedding + 2B MTP.
+      # UD-Q5_K_XL = 43.2 GB in two parts; ~28 GB goes to VRAM (estimate). The
+      # n-gram table (per_layer_token_embd) stays memory-mapped in host RAM.
+      # MTP is built into every quant. Other quants: UD-Q4_K_XL 36.2 GB,
+      # UD-Q6_K_XL 52.2 GB, Q8_0 60 GB (too big for the GPUs with context).
+      qwen4-35b = {
+        repo = "unsloth/Qwen4-35B-A3B-GGUF";
+        include = [ "UD-Q5_K_XL/*" ];
+        file = "UD-Q5_K_XL/Qwen4-35B-A3B-UD-Q5_K_XL-00001-of-00002.gguf";
+        # Cheap: only 10 of 40 layers keep a KV cache (2 KV heads, dim 256).
+        context = 131072;
+        # To put the n-gram table on the 5070 (only with a smaller quant, after
+        # checking sizes in the load log):
+        #   [ "--override-tensor" "per_layer_token_embd=CUDA0" ]
+        args = [ ];
+      };
+
+      # Inkling 2 Mini (Thinking Machines, Nov 2026, Apache 2.0): looped MoE,
+      # 26.4B total / 3.4B active; middle 12 layers run 3x per token.
+      # Q8_0 = 27.8 GB, all on the GPUs. Use ggml-org's GGUF: Unsloth's
+      # root-folder files use a looped layout only their llama.cpp fork loads.
+      inkling-2-mini = {
+        repo = "ggml-org/Inkling-2-Mini-GGUF";
+        include = [ "Inkling-2-Mini-Q8_0.gguf" ];
+        file = "Inkling-2-Mini-Q8_0.gguf";
+        context = 65536;
+        args = [ ];
+      };
+
+      # Gemma 4 26B-A4B (Google, Apache 2.0): MoE, 25.2B total / 3.8B active,
+      # 128 experts (8 + 1 shared), up to 256K context. Q8_0 = 26.9 GB.
+      gemma-4-26b = {
+        repo = "unsloth/gemma-4-26B-A4B-it-GGUF";
+        include = [ "gemma-4-26B-A4B-it-Q8_0.gguf" ];
+        file = "gemma-4-26B-A4B-it-Q8_0.gguf";
+        context = 131072;
+        args = [ ];
+      };
+
+      # Muse Glimmer 30B (Meta, Aug 2026, Apache 2.0): DENSE 29.6B, agent/tool
+      # tuned. Every token reads all weights, so expect ~10 tok/s on this box.
+      # UD-Q6_K_XL = 26.3 GB, leaving room for its (larger, dense) KV cache.
+      muse-glimmer-30b = {
+        repo = "unsloth/Muse-Glimmer-30B-GGUF";
+        include = [ "Muse-Glimmer-30B-UD-Q6_K_XL.gguf" ];
+        file = "Muse-Glimmer-30B-UD-Q6_K_XL.gguf";
+        context = 32768;
+        args = [ ];
+      };
+    };
 
     port = 8080;
-    # Cheap: only 10 of the 40 layers keep a KV cache (2 KV heads, dim 256),
-    # ~20 KB/token at f16, about half that with the q8_0 cache used here.
-    contextSize = 131072;
-
-    # The n-gram table (`per_layer_token_embd`) stays in host RAM (mmap) by
-    # default. At Q5 it's roughly 13-18 GB (estimate), more than the 5070's
-    # ~11 GB usable VRAM, so leave this false unless you drop to a smaller quant
-    # and the load log shows the table would fit.
-    ngramTableOnGpu = false;
 
     # null = llama.cpp splits by free memory across RPC0..RPC3 (1070s) then
     # CUDA0 (5070). Or e.g. "20,20,20,20,20".
     tensorSplit = null;
 
+    # Extra llama-server flags for every model.
     extraArgs = [ ];
   };
 

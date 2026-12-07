@@ -68,7 +68,7 @@ Edit `settings.nix`:
 - `pascal.pciDevices`: each 1070's `.0` **and** `.1` (audio) address
 - `pascal.vfioIds`: normally `10de:1b81` + `10de:10f0`; check against `lspci -nn`
 - `user.sshKeys`, `user.name`
-- `llm.hfRepo` / `llm.hfFile`: defaults to `unsloth/Qwen4-35B-A3B-GGUF`, `UD-Q5_K_XL`. Check the exact filename (and any subfolder) on the repo's Files tab. `settings.nix` has the full quant table.
+- `llm.model`: which model to run, from the profiles in `llm.models`. The default is `qwen4-35b`. See *Switching models* below.
 
 Flakes only see tracked files, so run `git add -A` after editing.
 
@@ -171,7 +171,7 @@ nix flake update llama-cpp && nixos-rebuild switch --flake .#llama --sudo
 ```sh
 systemctl status microvm@pascal          # VM up?
 ssh -J $USER@llama root@10.77.0.2 nvidia-smi   # four 1070s in the guest
-systemctl status llama-model-fetch       # GGUF download (first boot, tens of GB)
+systemctl status llama-model-fetch       # GGUF download (first use of a model, tens of GB)
 journalctl -fu llama-server              # look for RPC0..RPC3 + CUDA0 and the layer split
 nvidia-smi                               # 5070 on the host
 curl -H "Authorization: Bearer $(sudo sed -n 2p /var/lib/llama-secrets/api-keys)" localhost:8080/v1/models
@@ -283,9 +283,34 @@ After changing anything in `modules/desktop/`, run `nixos-rebuild switch`, then:
 - **Fonts:** log out and back in.
 - **Login shell (fish):** takes effect at your next login.
 
+## Switching models
+
+`settings.llm.model` picks a profile from `settings.llm.models`:
+
+| Profile | Model | Type | File | Notes |
+|---|---|---|---|---|
+| `qwen4-35b` (default) | Qwen4-35B-A3B, UD-Q5_K_XL | MoE, 3B active | 43.2 GB (2 parts) | n-gram table stays in host RAM |
+| `inkling-2-mini` | Inkling 2 Mini, Q8_0 (ggml-org) | looped MoE, 3.4B active | 27.8 GB | strong for its size; all on GPUs |
+| `gemma-4-26b` | Gemma 4 26B-A4B, Q8_0 | MoE, 3.8B active | 26.9 GB | all on GPUs |
+| `muse-glimmer-30b` | Muse Glimmer 30B, UD-Q6_K_XL | **dense** 29.6B | 26.3 GB | agent-tuned; slower, ~10 tok/s expected |
+
+To switch, edit the `model` line, then:
+```sh
+nixos-rebuild switch --flake .#llama --sudo
+journalctl -fu llama-model-fetch    # first use only: downloads into /opt/models/<profile>/
+```
+llama-server starts by itself when the download finishes. Models already downloaded stay on disk, so switching back is instant. Delete `/opt/models/<profile>` to free space.
+
+To add a model, copy a profile:
+- `repo`: the Hugging Face repo.
+- `include`: download patterns. For split GGUFs in a subfolder, use `"FOLDER/*"`.
+- `file`: the GGUF to load. For split files, use the `-00001-of-0000N` part.
+- `context`: context size for this model.
+- `args`: extra llama-server flags for this model only.
+
 ## Tuning (settings.nix → `llm`)
 
-- `ngramTableOnGpu = true` moves the n-gram table to the 5070 (`-ot per_layer_token_embd=CUDA0`). At Q5 the table is likely bigger than the 5070's ~11 GB usable VRAM, so only consider it with a smaller quant, after checking sizes in the load log.
+- Per-model flags go in that profile's `args`. For example, the `qwen4-35b` profile notes how to move the n-gram table to the 5070 (`--override-tensor per_layer_token_embd=CUDA0`). At Q5 the table is likely bigger than the 5070's ~11 GB usable VRAM.
 - `tensorSplit`: device order is **RPC0..RPC3 (1070s) then CUDA0 (5070)**. If unset, llama.cpp splits by free memory.
 - `contextSize`: only 10 of the 40 layers keep a KV cache, so 128k is cheap.
 - `pascal.powerLimitWatts` (default `100`, stock 150): per-card power cap for the 1070s, set in the VM at boot. Inference is mostly memory-bound, so this costs a few percent of tok/s. Check it with `ssh root@10.77.0.2 nvidia-smi -q -d POWER`. Set `null` for stock.

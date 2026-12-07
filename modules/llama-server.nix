@@ -6,7 +6,10 @@ let
   llm = settings.llm;
   p = settings.pascal;
   keyFile = settings.remote.apiKeyFile;
-  modelPath = "${llm.modelDir}/${llm.hfFile}";
+  m = llm.models.${llm.model} or (throw
+    "settings.llm.model = \"${llm.model}\" is not in settings.llm.models (${lib.concatStringsSep ", " (builtins.attrNames llm.models)})");
+  modelDir = "${llm.modelDir}/${llm.model}";
+  modelPath = "${modelDir}/${m.file}";
   rpcEndpoint = "${p.guestAddr}:${toString p.rpcPort}";
 
   args = [
@@ -19,16 +22,13 @@ let
     "--flash-attn" "on"
     "--cache-type-k" "q8_0"
     "--cache-type-v" "q8_0"
-    "--ctx-size" (toString llm.contextSize)
+    "--ctx-size" (toString m.context)
     "--parallel" "1"
     "--jinja"
     "--metrics" # Prometheus endpoint at /metrics (needs an API key when one is set)
   ]
-  ++ lib.optionals llm.ngramTableOnGpu [
-    # n-gram hash-embedding table; llama.cpp keeps it on CPU by default.
-    "--override-tensor" "per_layer_token_embd=CUDA0"
-  ]
   ++ lib.optionals (llm.tensorSplit != null) [ "--tensor-split" llm.tensorSplit ]
+  ++ m.args
   ++ llm.extraArgs;
 
   # Creates the API key file on first boot if it doesn't exist (never in the repo).
@@ -76,19 +76,21 @@ in
   config = {
     systemd.tmpfiles.rules = [ "d ${llm.modelDir} 0755 root root -" ];
 
-    # Downloads the GGUF once; skipped if the file is already there.
+    # Downloads the active model once (into modelDir/<name>/); skipped if the
+    # file is already there. Starts llama-server when the download finishes.
     systemd.services.llama-model-fetch = {
-      description = "Download ${llm.hfFile}";
+      description = "Download model ${llm.model} (${m.repo})";
       wants = [ "network-online.target" ];
       after = [ "network-online.target" ];
       unitConfig.ConditionPathExists = "!${modelPath}";
       serviceConfig = {
         Type = "oneshot";
         RemainAfterExit = true;
-        ExecStart = lib.escapeShellArgs [
+        ExecStart = lib.escapeShellArgs ([
           (lib.getExe' pkgs.python3Packages.huggingface-hub "hf")
-          "download" llm.hfRepo llm.hfFile "--local-dir" llm.modelDir
-        ];
+          "download" m.repo "--local-dir" modelDir
+        ] ++ lib.concatMap (pat: [ "--include" pat ]) m.include);
+        ExecStartPost = "${pkgs.systemd}/bin/systemctl --no-block start llama-server.service";
         TimeoutStartSec = "6h";
       };
     };
@@ -103,7 +105,7 @@ in
     };
 
     systemd.services.llama-server = {
-      description = "llama-server (5070 + 4x1070 over RPC)";
+      description = "llama-server: ${llm.model} (5070 + 4x1070 over RPC)";
       wantedBy = [ "multi-user.target" ];
       wants = [ "network-online.target" "llama-model-fetch.service" ];
       requires = [ "microvm@pascal.service" ]
