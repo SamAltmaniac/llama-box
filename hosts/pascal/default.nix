@@ -61,6 +61,22 @@ in
   };
   networking.firewall.allowedTCPPorts = [ 22 p.rpcPort ];
 
+  # ------------------------------------------------------- power cap (1070s)
+  # Limits reset on every driver load, so apply them at boot, before
+  # rpc-server starts handing the cards out.
+  systemd.services.nvidia-power-limit = lib.mkIf (p.powerLimitWatts != null) {
+    description = "Cap GTX 1070 power at ${toString p.powerLimitWatts} W";
+    wantedBy = [ "multi-user.target" ];
+    wants = [ "nvidia-persistenced.service" ];
+    after = [ "nvidia-persistenced.service" ];
+    before = [ "ggml-rpc-server.service" ];
+    serviceConfig = {
+      Type = "oneshot";
+      RemainAfterExit = true;
+      ExecStart = "${config.hardware.nvidia.package.bin}/bin/nvidia-smi -pl ${toString p.powerLimitWatts}";
+    };
+  };
+
   # ------------------------------------------------------------ rpc-server
   systemd.services.ggml-rpc-server = {
     description = "ggml RPC server exposing the 1070s";

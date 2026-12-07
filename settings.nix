@@ -33,6 +33,14 @@
       "0000:06:00.0" "0000:06:00.1"
     ];
 
+    # Per-card power cap for the 1070s, in watts, applied in the VM at boot
+    # (nvidia-smi -pl). Stock is 150 W. Inference is mostly memory-bound, so
+    # ~100 W costs only a few % tok/s for ~1/3 less power and heat. The allowed
+    # range is per-card BIOS (usually ~75-170 W): check with
+    #   ssh root@10.77.0.2 nvidia-smi -q -d POWER
+    # null = leave at stock.
+    powerLimitWatts = 100;
+
     # VFIO pins all guest RAM. rpc-server only stages tensors, so keep it small.
     memMiB = 4096;
     vcpu = 4;

@@ -223,6 +223,7 @@ After changing anything in `modules/desktop/`, run `nixos-rebuild switch`, then:
 - `ngramTableOnGpu = true` moves the n-gram table to the 5070 (`-ot per_layer_token_embd=CUDA0`). At Q5 the table is likely bigger than the 5070's ~11 GB usable VRAM, so only consider it with a smaller quant, after checking sizes in the load log.
 - `tensorSplit`: device order is **RPC0..RPC3 (1070s) then CUDA0 (5070)**. If unset, llama.cpp splits by free memory.
 - `contextSize`: only 10 of the 40 layers keep a KV cache, so 128k is cheap.
+- `pascal.powerLimitWatts` (default `100`, stock 150): per-card power cap for the 1070s, set in the VM at boot. Inference is mostly memory-bound, so this costs a few percent of tok/s. Check it with `ssh root@10.77.0.2 nvidia-smi -q -d POWER`. Set `null` for stock.
 - `extraArgs`: anything else, e.g. MTP/speculative flags once they're documented for Qwen4.
 
 ## Gotchas
