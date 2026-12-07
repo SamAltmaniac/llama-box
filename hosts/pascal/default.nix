@@ -59,7 +59,7 @@ in
     matchConfig.MACAddress = mac;
     address = [ "${p.guestAddr}/24" ];
   };
-  networking.firewall.allowedTCPPorts = [ 22 p.rpcPort ];
+  networking.firewall.allowedTCPPorts = [ 22 p.rpcPort 9835 ];
 
   # ------------------------------------------------------- power cap (1070s)
   # Limits reset on every driver load, so apply them at boot, before
@@ -75,6 +75,13 @@ in
       RemainAfterExit = true;
       ExecStart = "${config.hardware.nvidia.package.bin}/bin/nvidia-smi -pl ${toString p.powerLimitWatts}";
     };
+  };
+
+  # ------------------------------------------------- GPU metrics for the host
+  # Scraped by Prometheus on the host over the host<->VM link.
+  services.prometheus.exporters.nvidia-gpu = {
+    enable = true;
+    listenAddress = p.guestAddr;
   };
 
   # ------------------------------------------------------------ rpc-server

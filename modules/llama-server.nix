@@ -22,6 +22,7 @@ let
     "--ctx-size" (toString llm.contextSize)
     "--parallel" "1"
     "--jinja"
+    "--metrics" # Prometheus endpoint at /metrics (needs an API key when one is set)
   ]
   ++ lib.optionals llm.ngramTableOnGpu [
     # n-gram hash-embedding table; llama.cpp keeps it on CPU by default.
@@ -40,7 +41,16 @@ let
       ${pkgs.openssl}/bin/openssl rand -hex 32 >> ${keyFile}
       echo "Generated a new llama-server API key in ${keyFile}"
     fi
-    chmod 600 ${keyFile}
+    # Separate key for Prometheus to scrape /metrics; also accepted by the server.
+    metrics=${dirOf keyFile}/metrics-key
+    if [ ! -s "$metrics" ]; then
+      umask 077
+      ${pkgs.openssl}/bin/openssl rand -hex 32 | tr -d '\n' > "$metrics"
+    fi
+    if ! grep -qxF "$(cat "$metrics")" ${keyFile}; then
+      { echo "# prometheus scrape key (metrics-key)"; cat "$metrics"; echo; } >> ${keyFile}
+    fi
+    chmod 600 ${keyFile} "$metrics"
   '';
 
   waitForRpc = pkgs.writeShellScript "wait-for-rpc" ''

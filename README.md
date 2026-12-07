@@ -34,7 +34,8 @@ hosts/llama/            host: boot, VFIO, 5070 driver, network, VM
 hosts/pascal/           guest: 1070 driver, ggml-rpc-server
 modules/llama-server.nix  model download + llama-server unit
 modules/desktop/        XMonad, Xmobar, Rofi, Ghostty, Firefox (LaserWave, Iosevka)
-modules/remote-access.nix  Tailscale + Funnel/serve for llama-server
+modules/remote-access.nix  Tailscale + Funnel/serve for llama-server and Grafana
+modules/monitoring/     Prometheus, GPU/node exporters, Grafana + dashboard
 scripts/iommu-groups.sh
 ```
 
@@ -216,6 +217,30 @@ For Funnel, the Tailscale admin console has to allow it, and HTTPS certificates 
   Coding agents and other OpenAI-compatible clients: base URL `https://llama.<tailnet>.ts.net/v1`, API key = the key.
 
 **Security notes.** With Funnel, the URL is public and discoverable through certificate-transparency logs. The 256-bit random key makes guessing impractical, but llama-server has no rate limiting or per-user accounts. If you only need it on your own devices, `"tailnet"` is the safer choice. To revoke a key, delete its line and restart `llama-server`.
+
+## Monitoring dashboard
+
+Grafana shows every card's temperature, power, VRAM, utilisation, fan, clocks, power limit and P-state, for the 5070 on the host and the 1070s in the VM. It also shows llama-server tokens/s and requests, host CPU, CPU temperature, RAM and disk, and whether the VM and llama-server are up.
+
+| Where | URL |
+|---|---|
+| LAN | `http://llama:3000` |
+| Remote (`settings.remote.dashboard`) | `https://llama.<tailnet>.ts.net:8443`. `"funnel"` = public, `"tailnet"` = your devices only, `null` = off. |
+
+**Login:** user `admin`. The password is generated on the machine at first start:
+```sh
+sudo cat /var/lib/grafana-secrets/admin-password
+```
+You can change it in Grafana afterwards. It's only used to create the account on first start.
+
+**How it's wired**
+- `prometheus-nvidia-gpu-exporter` runs on the host (5070) and inside the VM (1070s, on `10.77.0.2:9835`).
+- The node exporter covers CPU, RAM, disk, CPU temperature and systemd unit states.
+- llama-server runs with `--metrics`. Prometheus scrapes it with its own key, `/var/lib/llama-secrets/metrics-key`, which is also added to the server's key list.
+- Prometheus keeps 30 days of 5-second samples, on `127.0.0.1:9090` only.
+- The dashboard is generated from `modules/monitoring/dashboard.nix` and provisioned read-only. Change it in the repo, or use *Save as* in Grafana for your own copy.
+
+The Prometheus scrape and Grafana ports are LAN/localhost only. Only Grafana's login page is reachable remotely.
 
 ## Desktop (local display on the 5070)
 

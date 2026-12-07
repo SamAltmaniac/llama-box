@@ -111,5 +111,12 @@
     # Read it with: sudo cat /var/lib/llama-secrets/api-keys
     # The key is required on the LAN port too. null = no key (tailnet/LAN only).
     apiKeyFile = "/var/lib/llama-secrets/api-keys";
+
+    # Grafana monitoring dashboard, via Tailscale on port 8443:
+    #   https://<hostName>.<tailnet>.ts.net:8443  ("funnel" | "tailnet" | null)
+    # Protected by Grafana's own login (user admin; password generated on the
+    # machine: sudo cat /var/lib/grafana-secrets/admin-password).
+    # Also on the LAN at http://<hostName>:3000.
+    dashboard = "funnel";
   };
 }

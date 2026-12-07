@@ -9,6 +9,7 @@ in
     ../../modules/llama-server.nix
     ../../modules/desktop
     ../../modules/remote-access.nix
+    ../../modules/monitoring
   ];
 
   networking.hostName = settings.hostName;

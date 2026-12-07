@@ -1,18 +1,29 @@
-# Tailscale, plus exposing llama-server (API + chat UI) over HTTPS:
-#   expose = "funnel"  -> public at https://<host>.<tailnet>.ts.net (API key required)
-#   expose = "tailnet" -> same URL, only reachable from your Tailscale devices
+# Tailscale, plus exposing services over HTTPS on this node's ts.net name:
+#   llama-server (API + chat UI)  https://<host>.<tailnet>.ts.net        (port 443)
+#   Grafana dashboard             https://<host>.<tailnet>.ts.net:8443
+# Each is "funnel" (public internet), "tailnet" (your Tailscale devices only)
+# or null, via settings.remote.expose / settings.remote.dashboard.
 #
 # One-time manual step after the first switch:  sudo tailscale up
 # (prints a login URL). For Funnel, also allow it for this node in the
-# Tailscale admin console; the serve unit's log prints the link if needed.
+# Tailscale admin console; the unit's log prints the link if needed.
 { config, lib, pkgs, settings, ... }:
 let
   r = settings.remote;
-  port = toString settings.llm.port;
   ts = "${config.services.tailscale.package}/bin/tailscale";
+
+  # mode: "funnel" | "tailnet"; Funnel only allows ports 443, 8443 and 10000.
+  publish = mode: httpsPort: target: ''
+    echo "Publishing ${target} on :${toString httpsPort} (${mode})"
+    timeout 60 ${ts} ${if mode == "funnel" then "funnel" else "serve"} \
+      --bg --yes --https=${toString httpsPort} ${target} </dev/null || rc=1
+  '';
+
+  anything = r.expose != null || r.dashboard != null;
 
   exposeScript = pkgs.writeShellScript "llama-tailscale-expose" ''
     set -u
+    rc=0
     # Wait for tailscaled to be logged in (it isn't until `tailscale up`).
     for _ in $(seq 1 30); do
       state=$(${ts} status --json 2>/dev/null | ${pkgs.jq}/bin/jq -r .BackendState)
@@ -28,12 +39,9 @@ let
     # Start from a clean slate so the config always matches settings.nix.
     ${ts} serve reset
 
-    ${if r.expose == "funnel" then ''
-      timeout 60 ${ts} funnel --bg --yes ${port} </dev/null
-    '' else ''
-      timeout 60 ${ts} serve --bg --yes ${port} </dev/null
-    ''}
-    rc=$?
+    ${lib.optionalString (r.expose != null) (publish r.expose 443 (toString settings.llm.port))}
+    ${lib.optionalString (r.dashboard != null) (publish r.dashboard 8443 "3000")}
+
     ${ts} serve status
     exit $rc
   '';
@@ -41,8 +49,9 @@ in
 {
   assertions = [
     {
-      assertion = builtins.elem r.expose [ null "funnel" "tailnet" ];
-      message = "settings.remote.expose must be \"funnel\", \"tailnet\" or null";
+      assertion = builtins.elem r.expose [ null "funnel" "tailnet" ]
+        && builtins.elem r.dashboard [ null "funnel" "tailnet" ];
+      message = "settings.remote.expose / .dashboard must be \"funnel\", \"tailnet\" or null";
     }
     {
       assertion = r.expose != "funnel" || r.apiKeyFile != null;
@@ -55,11 +64,13 @@ in
     openFirewall = true; # WireGuard UDP port, for direct connections
   };
 
-  systemd.services.llama-tailscale-expose = lib.mkIf (r.expose != null) {
-    description = "Expose llama-server via Tailscale (${r.expose})";
+  systemd.services.llama-tailscale-expose = lib.mkIf anything {
+    description = "Expose llama-server / Grafana via Tailscale";
     wantedBy = [ "multi-user.target" ];
     wants = [ "tailscaled.service" "network-online.target" ];
     after = [ "tailscaled.service" "network-online.target" ];
+    # Re-run on rebuilds whenever what's exposed changes.
+    restartTriggers = [ exposeScript ];
     serviceConfig = {
       Type = "oneshot";
       RemainAfterExit = true;
@@ -67,8 +78,8 @@ in
     };
   };
 
-  # Rebuilds rerun it when the mode changes; turning it off clears it.
-  systemd.services.llama-tailscale-unexpose = lib.mkIf (r.expose == null) {
+  # With nothing exposed, clear any leftover serve/funnel config.
+  systemd.services.llama-tailscale-unexpose = lib.mkIf (!anything) {
     description = "Remove any Tailscale serve/funnel config";
     wantedBy = [ "multi-user.target" ];
     after = [ "tailscaled.service" ];
