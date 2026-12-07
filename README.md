@@ -82,12 +82,33 @@ nix --extra-experimental-features 'nix-command flakes' \
   run github:nix-community/disko/latest -- \
   --mode destroy,format,mount --flake .#llama
 
-nixos-install --flake .#llama --no-root-passwd
+# Build on disk, not in the live USB's RAM-backed /tmp
+mkdir -p /mnt/tmp && export TMPDIR=/mnt/tmp
+
+nixos-install --flake .#llama --no-root-passwd --max-jobs 1
 cp -a /tmp/llama-box /mnt/home/llama-box   # keep the checkout, incl. .git
 reboot
 ```
 
-The first build compiles llama.cpp with CUDA twice (host + guest) and the 580 kernel module. On a modest CPU this can take a few hours.
+### Build time
+
+Expect about **1½–3 hours** on a 4-core/8-thread desktop CPU. That's an estimate, not a measured run. Nothing unfree comes from the NixOS binary cache, and the custom CUDA targets mean llama.cpp is always compiled locally:
+
+| Step | Compiled or downloaded | Rough time |
+|---|---|---|
+| llama.cpp, host (CUDA 13, sm_120, + web UI) | compiled: hundreds of CUDA kernel files | 40–75 min |
+| llama.cpp, VM (CUDA 12.9, sm_61) | compiled: same again | 40–75 min |
+| NVIDIA kernel modules (620 open + legacy 580) | compiled | ~10–20 min |
+| CUDA toolkits 13.x + 12.9 | downloaded from NVIDIA, then patched (several GB) | ~10–20 min |
+| Everything else (kernel, XMonad, microvm…) | binary cache | a few min |
+
+The model download happens separately at first boot (`llama-model-fetch`). Q5_K_XL is about 43 GB, roughly an hour at 100 Mbps.
+
+### Install tips
+
+- **Keep build files off the RAM disk.** The installer's `/tmp` lives in RAM, and a CUDA build tree can fill it and fail partway. `TMPDIR=/mnt/tmp` (above) puts it on the target disk.
+- **Build one derivation at a time.** With the defaults, Nix may start both llama.cpp builds together, and 16 nvcc processes can exhaust 32 GB of RAM. `--max-jobs 1` compiles them one after another, each using all cores. Use the same flag on later `nixos-rebuild` runs that rebuild llama.cpp.
+- **Optional: get a working system first.** In `hosts/llama/default.nix`, comment out `../../modules/llama-server.nix` and the `microvm.vms.pascal` block. Install and reboot into a working system in about 20–30 minutes. Then restore them and run `nixos-rebuild switch --flake .#llama --sudo --max-jobs 1`. The long CUDA builds then run with the machine already usable, and you can resume if anything fails.
 
 ## 3. After first boot
 
