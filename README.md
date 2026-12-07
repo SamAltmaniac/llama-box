@@ -23,7 +23,7 @@ Blackwell (5070) only runs on NVIDIA's *open* kernel modules. Pascal (1070) only
 | CUDA | 13.x, `sm_120` | 12.9 (last with Pascal), `sm_61` |
 | llama.cpp | upstream master (`qwen4exp` arch) + RPC + web UI | same source, RPC server only |
 
-The n-gram embedding table (`per_layer_token_embd`, ~10 GB at Q4) stays in host RAM by default. llama.cpp keeps input-layer tensors on the CPU, and the lookup costs almost nothing.
+The n-gram embedding table (`per_layer_token_embd`, roughly 13–18 GB at Q5, an estimate) stays in host RAM by default. llama.cpp keeps input-layer tensors on the CPU and memory-maps them, so rows page in only as tokens use them, and the lookup costs almost nothing.
 
 ## Layout
 
@@ -65,7 +65,7 @@ Edit `settings.nix`:
 - `pascal.pciDevices`: each 1070's `.0` **and** `.1` (audio) address
 - `pascal.vfioIds`: normally `10de:1b81` + `10de:10f0`; check against `lspci -nn`
 - `user.sshKeys`, `user.name`
-- `llm.hfRepo` / `llm.hfFile`: the real GGUF repo and quant name
+- `llm.hfRepo` / `llm.hfFile`: defaults to `unsloth/Qwen4-35B-A3B-GGUF`, `UD-Q5_K_XL`. Check the exact filename (and any subfolder) on the repo's Files tab. `settings.nix` has the full quant table.
 
 Flakes only see tracked files, so run `git add -A` after editing.
 
@@ -154,7 +154,7 @@ Web UI: `http://llama:8080`.
 
 ## Tuning (settings.nix → `llm`)
 
-- `ngramTableOnGpu = true` moves the n-gram table to the 5070 (`-ot per_layer_token_embd=CUDA0`). This frees ~10 GB of RAM but costs 5070 space.
+- `ngramTableOnGpu = true` moves the n-gram table to the 5070 (`-ot per_layer_token_embd=CUDA0`). At Q5 the table is likely bigger than the 5070's ~11 GB usable VRAM, so only consider it with a smaller quant, after checking sizes in the load log.
 - `tensorSplit`: device order is **RPC0..RPC3 (1070s) then CUDA0 (5070)**. If unset, llama.cpp splits by free memory.
 - `contextSize`: only 10 of the 40 layers keep a KV cache, so 128k is cheap.
 - `extraArgs`: anything else, e.g. MTP/speculative flags once they're documented for Qwen4.
@@ -171,7 +171,7 @@ boot.kernelParams = [ "pcie_acs_override=downstream,multifunction" ];
 
 That weakens isolation between devices, which is acceptable for a home box.
 
-**Guest RAM.** VFIO pins all of it (4 GB). Host RAM is shared between that, the n-gram table (~10 GB) and the OS. If you move the table to the 5070, there's lots of headroom.
+**Guest RAM.** VFIO pins all of it (4 GB). Host RAM is shared between that, the n-gram table (memory-mapped, roughly 13–18 GB at Q5, paged in as used) and the OS. 32 GB is enough, and cold rows of the table simply stay on disk.
 
 **Load time.** On start, llama-server pushes the 1070s' share of the weights (tens of GB) into the VM over virtio. The unit allows 10 minutes for this.
 

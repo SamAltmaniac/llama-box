@@ -46,16 +46,41 @@
   llm = {
     modelDir = "/opt/models";
 
-    # Hugging Face repo + filename for the GGUF. Check the actual repo/quant
-    # names once they're published — these are a best guess.
+    # Model: Qwen4-35B-A3B (35B total / 3B active MoE, + 20B n-gram embedding
+    # + 2B MTP; HF lists it as "56B"). Unsloth Dynamic GGUFs:
+    #   https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF
+    #
+    # Quant         file    ≈ on GPUs*   notes
+    # UD-Q4_K_XL    36.2 GB  ~23 GB      lots of context headroom
+    # UD-Q5_K_XL    43.2 GB  ~28 GB      ← default: near-lossless, ~14 GB spare for KV
+    # UD-Q6_K_XL    52.2 GB  ~34 GB      >50 GB, so probably split into parts
+    #                                    (fetch service only downloads one file)
+    # Q8_0          60.0 GB  ~39 GB      no realistic room for context
+    # * Estimate: the files include the 20B n-gram table, which llama.cpp keeps
+    #   in host RAM / mmap, so roughly 60-65% of each file goes to VRAM. The
+    #   llama-server load log shows the real split; check it on first start.
+    #
+    # - MTP is built into every quant ("MTP (optional) is built into every
+    #   quant"), so skip the separate "MTP Q8_0" (2.01 GB) file.
+    # - The model card shows labels and sizes, not exact filenames. This
+    #   follows Unsloth's usual naming; check the Files tab. If the GGUF sits in
+    #   a subfolder, include it, e.g. "UD-Q5_K_XL/Qwen4-...gguf". The download
+    #   keeps the folder, so the model path still matches.
+    # - Unsloth's card says the n-gram ("Engram") table can be offloaded to SSD.
+    #   llama.cpp gets the same effect by memory-mapping it, so its rows page
+    #   into RAM only as tokens use them.
     hfRepo = "unsloth/Qwen4-35B-A3B-GGUF";
-    hfFile = "Qwen4-35B-A3B-UD-Q4_K_XL.gguf";
+    hfFile = "Qwen4-35B-A3B-UD-Q5_K_XL.gguf";
 
     port = 8080;
+    # Cheap: only 10 of the 40 layers keep a KV cache (2 KV heads, dim 256),
+    # ~20 KB/token at f16, about half that with the q8_0 cache used here.
     contextSize = 131072;
 
-    # The n-gram embedding table (`per_layer_token_embd`) lives in host RAM by
-    # default (~10 GB at Q4). Set true to move it onto the 5070 instead.
+    # The n-gram table (`per_layer_token_embd`) stays in host RAM (mmap) by
+    # default. At Q5 it's roughly 13-18 GB (estimate), more than the 5070's
+    # ~11 GB usable VRAM, so leave this false unless you drop to a smaller quant
+    # and the load log shows the table would fit.
     ngramTableOnGpu = false;
 
     # null = llama.cpp splits by free memory across RPC0..RPC3 (1070s) then
