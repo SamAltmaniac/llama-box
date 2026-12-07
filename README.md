@@ -179,7 +179,7 @@ Web UI: `http://llama:8080`.
 
 ## Desktop (local display on the 5070)
 
-XMonad with Xmobar, Rofi, Ghostty and Firefox, in the [LaserWave](https://github.com/Jaredk3nt/laserwave) colour scheme with Iosevka Nerd Font. Everything lives in `modules/desktop/`:
+XMonad with Xmobar, Rofi, Ghostty and Firefox, in the [LaserWave](https://github.com/Jaredk3nt/laserwave) colour scheme with Iosevka Nerd Font. It also installs Zathura (MuPDF PDF backend, LaserWave colours, the default PDF viewer), Emacs, Neovim, Zed (command `zeditor`), and fish as your login shell. Everything lives in `modules/desktop/`:
 
 | File | What |
 |---|---|
@@ -187,6 +187,7 @@ XMonad with Xmobar, Rofi, Ghostty and Firefox, in the [LaserWave](https://github
 | `default.nix` | packages, fonts, the generated Xmobar config and its status scripts, and the links into `~/.config` |
 | `ghostty.conf` | terminal (`~/.config/ghostty/config`) |
 | `rofi.rasi` | launcher (`~/.config/rofi/config.rasi`) |
+| `zathurarc` | PDF viewer (`~/.config/zathura/zathurarc`). Pages are recoloured dark; `Ctrl+r` toggles back to the original look. |
 
 The files in `~/.config` are read-only links into the Nix store, recreated on every switch. **Edit the files in the repo, not in `~/.config`.**
 
@@ -215,6 +216,7 @@ After changing anything in `modules/desktop/`, run `nixos-rebuild switch`, then:
 - **Xmobar:** `Super+q` also restarts the bar.
 - **Ghostty or Rofi:** open a new window; they read their config at start.
 - **Fonts:** log out and back in.
+- **Login shell (fish):** takes effect at your next login.
 
 ## Tuning (settings.nix → `llm`)
 

@@ -1,4 +1,5 @@
 # Local desktop on the RTX 5070: XMonad + Xmobar + Rofi + Ghostty + Firefox,
+# Zathura, Emacs, Neovim, Zed, fish shell.
 # LaserWave colours, Iosevka. Dotfiles are linked into the user's ~/.config
 # from the Nix store, so the repo is the source of truth. Edit them here,
 # not in ~/.config.
@@ -66,6 +67,15 @@ in
 
   programs.firefox.enable = true;
 
+  # Fish as the login shell (programs.fish adds it to /etc/shells).
+  programs.fish.enable = true;
+  users.users.${user}.shell = pkgs.fish;
+
+  programs.neovim.enable = true;
+
+  # PDFs open in Zathura by default (rofi/Firefox "open with").
+  xdg.mime.defaultApplications."application/pdf" = "org.pwmt.zathura.desktop";
+
   fonts.packages = [ pkgs.nerd-fonts.iosevka ];
   fonts.fontconfig.defaultFonts.monospace = [ "Iosevka Nerd Font" ];
 
@@ -75,6 +85,11 @@ in
     xmobar
     xsetroot
     papirus-icon-theme
+
+    # Zathura with the MuPDF PDF backend (plus PostScript/DjVu/comics).
+    (zathura.override { useMupdf = true; })
+    emacs
+    zed-editor # command: zeditor
   ];
 
   # Link the dotfiles into the user's ~/.config on every boot / switch.
@@ -83,6 +98,8 @@ in
     "d ${home}/.config/ghostty 0755 ${user} users -"
     "d ${home}/.config/rofi 0755 ${user} users -"
     "d ${home}/.config/xmobar 0755 ${user} users -"
+    "d ${home}/.config/zathura 0755 ${user} users -"
+    "L+ ${home}/.config/zathura/zathurarc - - - - ${./zathurarc}"
     "L+ ${home}/.config/ghostty/config - - - - ${./ghostty.conf}"
     "L+ ${home}/.config/rofi/config.rasi - - - - ${./rofi.rasi}"
     "L+ ${home}/.config/xmobar/xmobarrc - - - - ${xmobarrc}"

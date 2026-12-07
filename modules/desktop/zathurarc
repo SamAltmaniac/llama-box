@@ -1,0 +1,43 @@
+# Zathura: LaserWave, Iosevka
+set font                        "Iosevka Nerd Font 11"
+set selection-clipboard         clipboard
+set adjust-open                 width
+set window-title-basename       true
+set guioptions                  "s"
+
+set default-bg                  "#27212e"
+set default-fg                  "#ffffff"
+
+set statusbar-bg                "#3e3549"
+set statusbar-fg                "#ffffff"
+set inputbar-bg                 "#27212e"
+set inputbar-fg                 "#ffffff"
+
+set notification-bg             "#27212e"
+set notification-fg             "#74dfc4"
+set notification-error-bg       "#27212e"
+set notification-error-fg       "#ff3e7b"
+set notification-warning-bg     "#27212e"
+set notification-warning-fg     "#ffe261"
+
+set completion-bg               "#3e3549"
+set completion-fg               "#ffffff"
+set completion-group-bg         "#27212e"
+set completion-group-fg         "#b381c5"
+set completion-highlight-bg     "#eb64b9"
+set completion-highlight-fg     "#27212e"
+
+set index-bg                    "#27212e"
+set index-fg                    "#ffffff"
+set index-active-bg             "#eb64b9"
+set index-active-fg             "#27212e"
+
+set highlight-color             "rgba(235,100,185,0.45)"
+set highlight-active-color      "rgba(64,180,196,0.55)"
+set highlight-fg                "#27212e"
+
+# Dark pages in LaserWave colours. Ctrl+r toggles back to the original look.
+set recolor                     true
+set recolor-keephue             true
+set recolor-lightcolor          "#27212e"
+set recolor-darkcolor           "#ffffff"
