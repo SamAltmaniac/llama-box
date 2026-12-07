@@ -7,6 +7,7 @@ in
     ./hardware.nix
     ./disko.nix
     ../../modules/llama-server.nix
+    ../../modules/desktop
   ];
 
   networking.hostName = settings.hostName;
@@ -58,15 +59,7 @@ in
     nvidiaPersistenced = true;
   };
 
-  # ------------------------------------------- local display: XMonad on 5070
-  services.xserver = {
-    enable = true;
-    windowManager.xmonad = {
-      enable = true;
-      enableContribAndExtras = true;
-    };
-  };
-  services.displayManager.defaultSession = "none+xmonad";
+  # Local display (XMonad on the 5070) lives in modules/desktop.
 
   # --------------------------------------------------------------- network
   networking.useNetworkd = true;

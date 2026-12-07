@@ -1,0 +1,90 @@
+# Local desktop on the RTX 5070: XMonad + Xmobar + Rofi + Ghostty + Firefox,
+# LaserWave colours, Iosevka. Dotfiles are linked into the user's ~/.config
+# from the Nix store, so the repo is the source of truth. Edit them here,
+# not in ~/.config.
+{ config, lib, pkgs, settings, ... }:
+let
+  user = settings.user.name;
+  home = "/home/${user}";
+  nvidiaSmi = "${config.hardware.nvidia.package.bin}/bin/nvidia-smi";
+
+  # Xmobar helpers ----------------------------------------------------------
+  gpuStatus = pkgs.writeShellScript "xmobar-gpu" ''
+    ${nvidiaSmi} --query-gpu=utilization.gpu,memory.used,memory.total \
+      --format=csv,noheader,nounits 2>/dev/null \
+      | ${pkgs.gawk}/bin/awk -F', ' 'NR==1 { printf "<fc=#b381c5>gpu</fc> %s%% %.1f/%.0fG", $1, $2/1024, $3/1024 }'
+  '';
+
+  llmStatus = pkgs.writeShellScript "xmobar-llm" ''
+    dot() {
+      if ${pkgs.systemd}/bin/systemctl is-active --quiet "$1"; then
+        printf '<fc=#74dfc4>● %s</fc>' "$2"
+      else
+        printf '<fc=#91889b>○ %s</fc>' "$2"
+      fi
+    }
+    printf '%s  %s' "$(dot microvm@pascal.service vm)" "$(dot llama-server.service llm)"
+  '';
+
+  xmobarrc = pkgs.writeText "xmobarrc" ''
+    Config { font = "Iosevka Nerd Font Bold 11"
+           , bgColor = "#27212e"
+           , fgColor = "#ffffff"
+           , position = TopH 26
+           , border = BottomB
+           , borderColor = "#3e3549"
+           , lowerOnStart = True
+           , hideOnStart = False
+           , allDesktops = True
+           , persistent = True
+           , commands =
+               [ Run XMonadLog
+               , Run Cpu [ "-t", "<fc=#eb64b9>cpu</fc> <total>%"
+                         , "-L", "20", "-H", "70"
+                         , "--normal", "#ffffff", "--high", "#ff3e7b" ] 20
+               , Run Memory [ "-t", "<fc=#40b4c4>mem</fc> <usedratio>%" ] 20
+               , Run Com "${gpuStatus}" [] "gpu" 20
+               , Run Com "${llmStatus}" [] "llm" 50
+               , Run Date "<fc=#74dfc4>%a %d %b</fc>  <fc=#ffe261>%H:%M</fc>" "date" 100
+               ]
+           , sepChar = "%"
+           , alignSep = "}{"
+           , template = " %XMonadLog% }{ %llm%   %gpu%   %cpu%   %memory%   %date% "
+           }
+  '';
+in
+{
+  services.xserver = {
+    enable = true;
+    windowManager.xmonad = {
+      enable = true;
+      enableContribAndExtras = true;
+      config = builtins.readFile ./xmonad.hs;
+    };
+  };
+  services.displayManager.defaultSession = "none+xmonad";
+
+  programs.firefox.enable = true;
+
+  fonts.packages = [ pkgs.nerd-fonts.iosevka ];
+  fonts.fontconfig.defaultFonts.monospace = [ "Iosevka Nerd Font" ];
+
+  environment.systemPackages = with pkgs; [
+    ghostty
+    rofi
+    xmobar
+    xsetroot
+    papirus-icon-theme
+  ];
+
+  # Link the dotfiles into the user's ~/.config on every boot / switch.
+  systemd.tmpfiles.rules = [
+    "d ${home}/.config 0755 ${user} users -"
+    "d ${home}/.config/ghostty 0755 ${user} users -"
+    "d ${home}/.config/rofi 0755 ${user} users -"
+    "d ${home}/.config/xmobar 0755 ${user} users -"
+    "L+ ${home}/.config/ghostty/config - - - - ${./ghostty.conf}"
+    "L+ ${home}/.config/rofi/config.rasi - - - - ${./rofi.rasi}"
+    "L+ ${home}/.config/xmobar/xmobarrc - - - - ${xmobarrc}"
+  ];
+}

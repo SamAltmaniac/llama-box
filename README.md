@@ -30,9 +30,10 @@ The n-gram embedding table (`per_layer_token_embd`, roughly 13–18 GB at Q5, an
 ```
 flake.nix               inputs: nixpkgs 26.11, disko, microvm.nix, llama.cpp
 settings.nix            ← everything machine-specific; edit this
-hosts/llama/            host: boot, VFIO, 5070 driver, XMonad, network, VM
+hosts/llama/            host: boot, VFIO, 5070 driver, network, VM
 hosts/pascal/           guest: 1070 driver, ggml-rpc-server
 modules/llama-server.nix  model download + llama-server unit
+modules/desktop/        XMonad, Xmobar, Rofi, Ghostty, Firefox (LaserWave, Iosevka)
 scripts/iommu-groups.sh
 ```
 
@@ -133,6 +134,30 @@ Or rebuild straight from GitHub, with no checkout or token needed:
 nixos-rebuild switch --flake github:SamAltmaniac/llama-box#llama --sudo
 ```
 
+Only do this once your real `settings.nix` (disk, PCI addresses, keys) has been pushed. Otherwise it builds with the placeholders.
+
+### Pulling updates onto the machine
+
+When the repo has new commits, such as a config change made elsewhere:
+
+```sh
+cd ~/llama-box
+
+# 1. Commit your local settings first, so the pull can merge around them
+git add -A && git commit -m "llama: local settings"   # skip if nothing changed
+
+# 2. Get the new commits (rebase keeps your settings commit on top)
+git pull --rebase
+
+# 3. Build and activate. --max-jobs 1 only matters if llama.cpp rebuilds.
+nixos-rebuild switch --flake .#llama --sudo --max-jobs 1
+
+# 4. Push your settings commit too, if this box has push access
+git push
+```
+
+If something breaks, `sudo nixos-rebuild switch --rollback` goes back to the previous generation. You can also pick an older generation from the boot menu.
+
 Updating llama.cpp to the latest master:
 
 ```sh
@@ -151,6 +176,45 @@ curl localhost:8080/v1/models
 ```
 
 Web UI: `http://llama:8080`.
+
+## Desktop (local display on the 5070)
+
+XMonad with Xmobar, Rofi, Ghostty and Firefox, in the [LaserWave](https://github.com/Jaredk3nt/laserwave) colour scheme with Iosevka Nerd Font. Everything lives in `modules/desktop/`:
+
+| File | What |
+|---|---|
+| `xmonad.hs` | window manager; NixOS compiles it at build time, so there's no `~/.xmonad` |
+| `default.nix` | packages, fonts, the generated Xmobar config and its status scripts, and the links into `~/.config` |
+| `ghostty.conf` | terminal (`~/.config/ghostty/config`) |
+| `rofi.rasi` | launcher (`~/.config/rofi/config.rasi`) |
+
+The files in `~/.config` are read-only links into the Nix store, recreated on every switch. **Edit the files in the repo, not in `~/.config`.**
+
+Keys (Super = the Windows key):
+
+| Keys | Action |
+|---|---|
+| `Super+Enter` | Ghostty |
+| `Super+p` / `Super+Shift+p` | Rofi apps / run a command |
+| `Super+Tab` | Rofi window switcher |
+| `Super+f` | Firefox |
+| `Super+Shift+Enter` | swap focused window into master |
+| `Super+Space` | next layout (Tall → Wide → Full) |
+| `Super+j` / `k`, `Super+Shift+j` / `k` | focus / move windows |
+| `Super+h` / `l` | shrink / grow master |
+| `Super+1..9`, `Super+Shift+1..9` | go to / send to workspace |
+| `Super+b` | hide / show the bar |
+| `Super+Shift+c` | close window |
+| `Super+q` | restart xmonad into the latest build (after `nixos-rebuild switch`) |
+| `Super+Shift+q` | log out |
+
+The bar shows workspaces, layout and window title on the left. On the right it shows VM and llama-server status (● running / ○ stopped), 5070 utilisation and VRAM, CPU, memory, and the date.
+
+After changing anything in `modules/desktop/`, run `nixos-rebuild switch`, then:
+- **xmonad.hs:** press `Super+q`.
+- **Xmobar:** `Super+q` also restarts the bar.
+- **Ghostty or Rofi:** open a new window; they read their config at start.
+- **Fonts:** log out and back in.
 
 ## Tuning (settings.nix → `llm`)
 

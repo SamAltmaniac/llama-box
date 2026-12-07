@@ -1,0 +1,67 @@
+/* Rofi: LaserWave */
+configuration {
+  modi: "drun,run,window";
+  show-icons: true;
+  icon-theme: "Papirus-Dark";
+  font: "Iosevka Nerd Font 12";
+  drun-display-format: "{name}";
+  display-drun: "  apps";
+  display-run: "  run";
+  display-window: "  windows";
+}
+
+* {
+  bg:     #27212e;
+  bg-alt: #3e3549;
+  fg:     #ffffff;
+  gray:   #91889b;
+  pink:   #eb64b9;
+  blue:   #40b4c4;
+  mint:   #74dfc4;
+
+  background-color: transparent;
+  text-color: @fg;
+}
+
+window {
+  width: 40%;
+  background-color: @bg;
+  border: 2px;
+  border-color: @pink;
+  border-radius: 8px;
+  padding: 14px;
+}
+
+mainbox { spacing: 10px; }
+
+inputbar {
+  children: [ prompt, entry ];
+  spacing: 10px;
+  padding: 8px 10px;
+  background-color: @bg-alt;
+  border-radius: 6px;
+}
+
+prompt { text-color: @pink; }
+entry  { placeholder: "search"; placeholder-color: @gray; cursor: text; }
+
+listview {
+  lines: 10;
+  columns: 1;
+  spacing: 4px;
+  fixed-height: false;
+  scrollbar: false;
+}
+
+element {
+  padding: 6px 10px;
+  spacing: 10px;
+  border-radius: 6px;
+}
+element normal.normal   { text-color: @fg; }
+element alternate.normal { text-color: @fg; }
+element selected.normal { background-color: @pink; text-color: @bg; }
+element-icon { size: 1.3em; background-color: inherit; }
+element-text { background-color: inherit; text-color: inherit; vertical-align: 0.5; }
+
+message { padding: 6px; background-color: @bg-alt; border-radius: 6px; }
