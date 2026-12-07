@@ -36,11 +36,14 @@ modules/llama-server.nix  model download + llama-server unit
 scripts/iommu-groups.sh
 ```
 
-## 0. BIOS (TB350-BTC)
+## 0. BIOS / UEFI
 
-- **SVM** on, **IOMMU / AMD-Vi** on
-- Above 4G Decoding on, CSM off (as before)
+- CPU virtualisation on (**SVM / AMD-V**, or **VT-x** on Intel)
+- **IOMMU** on (**AMD-Vi**, or **VT-d** on Intel)
+- **Above 4G Decoding** on, **CSM** off (UEFI boot)
 - Monitor cable on the **5070**
+
+The config assumes an AMD CPU (`kvm-amd`, `amd_iommu=on`). On Intel, use `kvm-intel` in `hosts/llama/hardware.nix` and `intel_iommu=on` in `hosts/llama/default.nix`.
 
 ## 1. Boot the installer and collect IDs
 
@@ -84,7 +87,7 @@ cp -a /tmp/llama-box /mnt/home/llama-box   # keep the checkout, incl. .git
 reboot
 ```
 
-The first build compiles llama.cpp with CUDA twice (host + guest) and the 580 kernel module. On a 1500X, expect a long wait.
+The first build compiles llama.cpp with CUDA twice (host + guest) and the 580 kernel module. On a modest CPU this can take a few hours.
 
 ## 3. After first boot
 
@@ -120,7 +123,7 @@ nix flake update llama-cpp && nixos-rebuild switch --flake .#llama --sudo
 ```sh
 systemctl status microvm@pascal          # VM up?
 ssh -J $USER@llama root@10.77.0.2 nvidia-smi   # four 1070s in the guest
-systemctl status llama-model-fetch       # GGUF download (first boot, ~22 GB)
+systemctl status llama-model-fetch       # GGUF download (first boot, tens of GB)
 journalctl -fu llama-server              # look for RPC0..RPC3 + CUDA0 and the layer split
 nvidia-smi                               # 5070 on the host
 curl localhost:8080/v1/models
@@ -137,7 +140,7 @@ Web UI: `http://llama:8080`.
 
 ## Gotchas
 
-**IOMMU groups.** Each 1070 (with its audio function) must sit in a group with nothing the host needs. Cards on B350 chipset lanes or risers may be grouped with USB, SATA or the NIC. If so, passthrough fails at VM start. The fallback is the zen kernel with the ACS override:
+**IOMMU groups.** Each 1070 (with its audio function) must sit in a group with nothing the host needs. Cards on chipset-attached lanes, or behind risers and PCIe switches, may be grouped with USB, SATA or the NIC. If so, passthrough fails at VM start. The fallback is the zen kernel with the ACS override:
 
 ```nix
 # hosts/llama/default.nix
@@ -147,11 +150,9 @@ boot.kernelParams = [ "pcie_acs_override=downstream,multifunction" ];
 
 That weakens isolation between devices, which is acceptable for a home box.
 
-**Earlier IOMMU trouble.** Your old rt2800pci WiFi card had DMA trouble with IOMMU on. Use wired Ethernet on this box.
-
 **Guest RAM.** VFIO pins all of it (4 GB). Host RAM is shared between that, the n-gram table (~10 GB) and the OS. If you move the table to the 5070, there's lots of headroom.
 
-**Load time.** On start, llama-server pushes ~20 GB of tensors into the VM over virtio. The unit allows 10 minutes for this.
+**Load time.** On start, llama-server pushes the 1070s' share of the weights (tens of GB) into the VM over virtio. The unit allows 10 minutes for this.
 
 **Pascal kernel speed.** Qwen4's sparse-attention and DeltaNet kernels may be slow on Pascal. If generation crawls, use `tensorSplit` to put more layers on the 5070.
 

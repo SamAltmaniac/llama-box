@@ -1,4 +1,5 @@
-# Biostar TB350-BTC + Ryzen 5 1500X.
+# Generic AMD desktop. On Intel, swap kvm-amd for kvm-intel and
+# hardware.cpu.amd for hardware.cpu.intel.
 # Filesystems come from disko.nix. If the installed system misses a driver,
 # compare with `nixos-generate-config --no-filesystems --show-hardware-config`.
 { lib, modulesPath, ... }:
