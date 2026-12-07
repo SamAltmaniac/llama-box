@@ -82,7 +82,10 @@ in
       description = "Download model ${llm.model} (${m.repo})";
       wants = [ "network-online.target" ];
       after = [ "network-online.target" ];
-      unitConfig.ConditionPathExists = "!${modelPath}";
+      unitConfig = {
+        ConditionPathExists = "!${modelPath}";
+        RequiresMountsFor = llm.modelDir; # wait for the model array, if any
+      };
       serviceConfig = {
         Type = "oneshot";
         RemainAfterExit = true;
@@ -117,7 +120,10 @@ in
         "microvm@pascal.service"
         "nvidia-persistenced.service"
       ] ++ lib.optional (keyFile != null) "llama-api-key-init.service";
-      unitConfig.ConditionPathExists = modelPath;
+      unitConfig = {
+        ConditionPathExists = modelPath;
+        RequiresMountsFor = llm.modelDir;
+      };
       serviceConfig = {
         ExecStartPre = waitForRpc;
         ExecStart = "${cfg.package}/bin/llama-server ${lib.escapeShellArgs args}"

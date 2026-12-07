@@ -10,6 +10,7 @@ in
     ../../modules/desktop
     ../../modules/remote-access.nix
     ../../modules/monitoring
+    ../../modules/model-storage.nix
   ];
 
   networking.hostName = settings.hostName;

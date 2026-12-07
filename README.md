@@ -36,6 +36,7 @@ modules/llama-server.nix  model download + llama-server unit
 modules/desktop/        XMonad, Xmobar, Rofi, Ghostty, Firefox (LaserWave, Iosevka)
 modules/remote-access.nix  Tailscale + Funnel/serve for llama-server and Grafana
 modules/monitoring/     Prometheus, GPU/node exporters, Grafana + dashboard
+modules/model-storage.nix  optional RAID 0 SATA SSD array for /opt/models
 scripts/iommu-groups.sh
 ```
 
@@ -307,6 +308,52 @@ To add a model, copy a profile:
 - `file`: the GGUF to load. For split files, use the `-00001-of-0000N` part.
 - `context`: context size for this model.
 - `args`: extra llama-server flags for this model only.
+
+## Model storage (optional SATA SSD array)
+
+Two spare SATA SSDs striped together (RAID 0) read at roughly 1 GB/s, about twice one drive. That speeds up model loading and any expert streaming that spills to disk. Capacity is twice the smaller drive (two 240/250 GB drives give about 480 GB). If one drive dies the array is lost, which is fine for model files: they re-download.
+
+**One-time setup.** This **erases both SSDs**:
+
+```sh
+# 1. Identify the two SSDs (NOT the system disk). Note their by-id names.
+lsblk -o NAME,SIZE,MODEL,SERIAL
+ls -l /dev/disk/by-id/ | grep -v part
+
+A=/dev/disk/by-id/ata-FIRST_SSD
+B=/dev/disk/by-id/ata-SECOND_SSD
+
+# 2. Stop the model services
+sudo systemctl stop llama-server llama-model-fetch
+
+# 3. Create the striped array (512 KiB chunks suit ~2 MB expert reads)
+sudo wipefs -a $A $B
+sudo nix shell nixpkgs#mdadm --command \
+  mdadm --create /dev/md/models --level=0 --raid-devices=2 --chunk=512 $A $B
+
+# 4. Filesystem, labelled "models" (the config mounts it by this label)
+sudo mkfs.ext4 -L models -m 0 /dev/md/models
+
+# 5. Copy across any models already downloaded
+sudo mount /dev/md/models /mnt && sudo cp -a /opt/models/. /mnt/ && sudo umount /mnt
+```
+
+Then set `modelArray = true` in `settings.nix` → `llm`, commit and rebuild. Check it:
+
+```sh
+cat /proc/mdstat                    # md127 : active raid0 ...
+findmnt /opt/models                 # mounted from /dev/md127
+sudo dd if=/dev/md/models of=/dev/null bs=4M count=1000 iflag=direct   # ~1 GB/s
+```
+
+The old copies on the system disk are now hidden under the mount. To free that space:
+```sh
+sudo systemctl stop llama-server
+sudo umount /opt/models && sudo rm -rf /opt/models/* && sudo mount /opt/models
+sudo systemctl start llama-server
+```
+
+The mount uses `nofail`, so the box still boots if the array is missing. The model services wait for the mount (`RequiresMountsFor`), so nothing downloads onto the system disk by mistake.
 
 ## Tuning (settings.nix → `llm`)
 

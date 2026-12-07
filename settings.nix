@@ -54,6 +54,10 @@
   llm = {
     modelDir = "/opt/models";
 
+    # true = mount a RAID 0 array of SATA SSDs (filesystem label "models") at
+    # modelDir. Create the array once first: see README, "Model storage".
+    modelArray = false;
+
     # Which entry of `models` llama-server runs. Switch by changing this and
     # rebuilding; the GGUF is downloaded on first use into modelDir/<name>/.
     model = "qwen4-35b";
