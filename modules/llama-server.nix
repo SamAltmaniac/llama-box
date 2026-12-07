@@ -5,6 +5,7 @@ let
   cfg = config.services.llama-box;
   llm = settings.llm;
   p = settings.pascal;
+  keyFile = settings.remote.apiKeyFile;
   modelPath = "${llm.modelDir}/${llm.hfFile}";
   rpcEndpoint = "${p.guestAddr}:${toString p.rpcPort}";
 
@@ -28,6 +29,19 @@ let
   ]
   ++ lib.optionals (llm.tensorSplit != null) [ "--tensor-split" llm.tensorSplit ]
   ++ llm.extraArgs;
+
+  # Creates the API key file on first boot if it doesn't exist (never in the repo).
+  initApiKey = pkgs.writeShellScript "llama-api-key-init" ''
+    set -eu
+    if [ ! -s ${keyFile} ]; then
+      umask 077
+      mkdir -p "$(dirname ${keyFile})"
+      echo "# llama-server API keys, one per line. Generated $(date -Is)." > ${keyFile}
+      ${pkgs.openssl}/bin/openssl rand -hex 32 >> ${keyFile}
+      echo "Generated a new llama-server API key in ${keyFile}"
+    fi
+    chmod 600 ${keyFile}
+  '';
 
   waitForRpc = pkgs.writeShellScript "wait-for-rpc" ''
     for _ in $(seq 1 120); do
@@ -69,27 +83,40 @@ in
       };
     };
 
+    systemd.services.llama-api-key-init = lib.mkIf (keyFile != null) {
+      description = "Create the llama-server API key if missing";
+      serviceConfig = {
+        Type = "oneshot";
+        RemainAfterExit = true;
+        ExecStart = initApiKey;
+      };
+    };
+
     systemd.services.llama-server = {
       description = "llama-server (5070 + 4x1070 over RPC)";
       wantedBy = [ "multi-user.target" ];
       wants = [ "network-online.target" "llama-model-fetch.service" ];
-      requires = [ "microvm@pascal.service" ];
+      requires = [ "microvm@pascal.service" ]
+        ++ lib.optional (keyFile != null) "llama-api-key-init.service";
       partOf = [ "microvm@pascal.service" ]; # restart when the VM restarts
       after = [
         "network-online.target"
         "llama-model-fetch.service"
         "microvm@pascal.service"
         "nvidia-persistenced.service"
-      ];
+      ] ++ lib.optional (keyFile != null) "llama-api-key-init.service";
       unitConfig.ConditionPathExists = modelPath;
       serviceConfig = {
         ExecStartPre = waitForRpc;
-        ExecStart = "${cfg.package}/bin/llama-server ${lib.escapeShellArgs args}";
+        ExecStart = "${cfg.package}/bin/llama-server ${lib.escapeShellArgs args}"
+          # The key reaches the sandboxed (DynamicUser) service as a systemd credential.
+          + lib.optionalString (keyFile != null) " --api-key-file %d/api-keys";
+        LoadCredential = lib.optional (keyFile != null) "api-keys:${keyFile}";
         Restart = "on-failure";
         RestartSec = 15;
         DynamicUser = true;
         SupplementaryGroups = [ "video" "render" ];
-        TimeoutStartSec = "10min"; # pushing ~20 GB to the VM takes a while
+        TimeoutStartSec = "10min"; # pushing the 1070s' weights to the VM takes a while
       };
     };
   };

@@ -34,6 +34,7 @@ hosts/llama/            host: boot, VFIO, 5070 driver, network, VM
 hosts/pascal/           guest: 1070 driver, ggml-rpc-server
 modules/llama-server.nix  model download + llama-server unit
 modules/desktop/        XMonad, Xmobar, Rofi, Ghostty, Firefox (LaserWave, Iosevka)
+modules/remote-access.nix  Tailscale + Funnel/serve for llama-server
 scripts/iommu-groups.sh
 ```
 
@@ -172,10 +173,49 @@ ssh -J $USER@llama root@10.77.0.2 nvidia-smi   # four 1070s in the guest
 systemctl status llama-model-fetch       # GGUF download (first boot, tens of GB)
 journalctl -fu llama-server              # look for RPC0..RPC3 + CUDA0 and the layer split
 nvidia-smi                               # 5070 on the host
-curl localhost:8080/v1/models
+curl -H "Authorization: Bearer $(sudo sed -n 2p /var/lib/llama-secrets/api-keys)" localhost:8080/v1/models
 ```
 
 Web UI: `http://llama:8080`.
+
+## Remote access (Tailscale)
+
+The chat UI and the OpenAI-compatible API can be reached from anywhere over HTTPS at `https://llama.<your-tailnet>.ts.net`, via Tailscale, with no router ports opened. Settings in `settings.nix` → `remote`:
+
+| `expose` | Who can reach it |
+|---|---|
+| `"funnel"` (default) | **anyone on the internet**. The API key is what protects it. |
+| `"tailnet"` | only devices signed in to your Tailscale account |
+| `null` | nothing exposed. Tailscale still runs for SSH and the like. |
+
+**Authentication** is llama-server's built-in API key:
+- Every API route needs it. Only `/health` and the web UI's static files are public.
+- On first boot a random key is generated into `/var/lib/llama-secrets/api-keys`, on the machine and never in this repo. The same key is required on the LAN port too.
+- Read it with `sudo cat /var/lib/llama-secrets/api-keys`.
+- Add more keys one per line (e.g. one per device), then `sudo systemctl restart llama-server`.
+
+### One-time setup
+
+```sh
+sudo tailscale up                               # open the printed URL and log in
+sudo systemctl restart llama-tailscale-expose   # applies serve/funnel
+journalctl -u llama-tailscale-expose -b         # shows the URL, or what's missing
+```
+
+For Funnel, the Tailscale admin console has to allow it, and HTTPS certificates must be on for the tailnet. If either is missing, the unit's log prints the link to enable it. Enable it, then restart the unit again.
+
+### Using it
+
+- **Chat UI:** open `https://llama.<tailnet>.ts.net`. Paste the key into the UI's settings (API key field).
+- **API** (OpenAI-compatible):
+  ```sh
+  curl https://llama.<tailnet>.ts.net/v1/chat/completions \
+    -H "Authorization: Bearer $LLAMA_KEY" -H "Content-Type: application/json" \
+    -d '{"messages":[{"role":"user","content":"hello"}]}'
+  ```
+  Coding agents and other OpenAI-compatible clients: base URL `https://llama.<tailnet>.ts.net/v1`, API key = the key.
+
+**Security notes.** With Funnel, the URL is public and discoverable through certificate-transparency logs. The 256-bit random key makes guessing impractical, but llama-server has no rate limiting or per-user accounts. If you only need it on your own devices, `"tailnet"` is the safer choice. To revoke a key, delete its line and restart `llama-server`.
 
 ## Desktop (local display on the 5070)
 

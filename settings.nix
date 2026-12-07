@@ -97,4 +97,19 @@
 
     extraArgs = [ ];
   };
+
+  remote = {
+    # How llama-server (API + chat UI) is reachable beyond the LAN, via Tailscale:
+    #   "funnel"  - public HTTPS at https://<hostName>.<tailnet>.ts.net,
+    #               reachable by anyone; the API key below is the gate
+    #   "tailnet" - same HTTPS URL, but only your own Tailscale devices
+    #   null      - Tailscale runs, nothing is exposed through it
+    expose = "funnel";
+
+    # API keys for llama-server, one per line, kept on the machine and NEVER in
+    # this repo. If the file is missing, a random key is generated at boot.
+    # Read it with: sudo cat /var/lib/llama-secrets/api-keys
+    # The key is required on the LAN port too. null = no key (tailnet/LAN only).
+    apiKeyFile = "/var/lib/llama-secrets/api-keys";
+  };
 }

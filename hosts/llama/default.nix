@@ -8,6 +8,7 @@ in
     ./disko.nix
     ../../modules/llama-server.nix
     ../../modules/desktop
+    ../../modules/remote-access.nix
   ];
 
   networking.hostName = settings.hostName;
