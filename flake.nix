@@ -1,16 +1,11 @@
 {
-  description = "llama: RTX 5070 host + 4x GTX 1070 microVM, serving Qwen4 via llama.cpp RPC";
+  description = "llama: RTX 5070 + RTX 5060 Ti box serving local LLMs with llama.cpp";
 
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.11";
 
     disko = {
       url = "github:nix-community/disko";
-      inputs.nixpkgs.follows = "nixpkgs";
-    };
-
-    microvm = {
-      url = "github:microvm-nix/microvm.nix";
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
@@ -23,31 +18,20 @@
   };
 
   outputs =
-    { self, nixpkgs, disko, microvm, llama-cpp, ... }@inputs:
+    { self, nixpkgs, disko, llama-cpp, ... }@inputs:
     let
       system = "x86_64-linux";
       settings = import ./settings.nix;
       specialArgs = { inherit inputs settings; };
     in
     {
-      # Bare-metal host: RTX 5070 (open driver), display, llama-server.
+      # Bare metal: RTX 5070 (display + CUDA) and RTX 5060 Ti (CUDA), both on
+      # the open NVIDIA driver; llama-server, desktop, monitoring.
       nixosConfigurations.llama = nixpkgs.lib.nixosSystem {
         inherit system specialArgs;
         modules = [
           disko.nixosModules.disko
-          microvm.nixosModules.host
           ./hosts/llama
-        ];
-      };
-
-      # MicroVM guest: 4x GTX 1070 via VFIO (legacy_580 proprietary driver),
-      # runs ggml-rpc-server. Evaluated separately so it gets its own
-      # nixpkgs config (CUDA 12.9, sm_61) — the host is on CUDA 13 / sm_120.
-      nixosConfigurations.pascal = nixpkgs.lib.nixosSystem {
-        inherit system specialArgs;
-        modules = [
-          microvm.nixosModules.microvm
-          ./hosts/pascal
         ];
       };
     };

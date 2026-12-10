@@ -1,6 +1,6 @@
 # Grafana dashboard for llama-box, generated as JSON.
 # Every GPU series is joined to nvidia_smi_gpu_info so it carries a readable
-# label: "<model> (<machine> <bus>)", e.g. "GTX 1070 (vm 00:05.0)".
+# label: "<model> (<bus>)", e.g. "RTX 5060 Ti (0B:00.0)".
 { lib }:
 let
   ds = { type = "prometheus"; uid = "prometheus"; };
@@ -12,7 +12,7 @@ let
         ${m} * on(uuid) group_left(name, pci_bus_id) nvidia_smi_gpu_info,
         "gpu", "$1", "name", "(?:NVIDIA )?(?:GeForce )?(.*)"),
       "bus", "$1", "pci_bus_id", "[0-9A-Fa-f]+:(.*)")'';
-  gpuLegend = "{{gpu}} ({{machine}} {{bus}})";
+  gpuLegend = "{{gpu}} ({{bus}})";
 
   target = expr: legend: {
     datasource = ds;
@@ -104,12 +104,10 @@ let
     (bargauge { title = "VRAM used"; expr = gpu "(nvidia_smi_memory_used_bytes / nvidia_smi_memory_total_bytes)"; unit = "percentunit"; max = 1;
       th = thresholds [ { c = "green"; v = null; } { c = "yellow"; v = 0.85; } { c = "red"; v = 0.95; } ]; x = 16; y = 1; })
 
-    (stat { title = "Total GPU power"; expr = "sum(nvidia_smi_power_draw_watts)"; unit = "watt"; th = green; x = 0; y = 9; w = 6; })
-    (stat { title = "Hottest GPU"; expr = "max(nvidia_smi_temperature_gpu)"; unit = "celsius"; th = tempThresholds; x = 6; y = 9; w = 6; })
-    (stat { title = "VM (1070s)"; expr = ''max(node_systemd_unit_state{name="microvm@pascal.service",state="active"})'';
-      unit = "bool_on_off"; th = upDown; x = 12; y = 9; w = 6; })
+    (stat { title = "Total GPU power"; expr = "sum(nvidia_smi_power_draw_watts)"; unit = "watt"; th = green; x = 0; y = 9; w = 8; })
+    (stat { title = "Hottest GPU"; expr = "max(nvidia_smi_temperature_gpu)"; unit = "celsius"; th = tempThresholds; x = 8; y = 9; w = 8; })
     (stat { title = "llama-server"; expr = ''max(node_systemd_unit_state{name="llama-server.service",state="active"})'';
-      unit = "bool_on_off"; th = upDown; x = 18; y = 9; w = 6; })
+      unit = "bool_on_off"; th = upDown; x = 16; y = 9; w = 8; })
 
     (row "GPUs: history" 13)
     (timeseries { title = "Temperature"; expr = gpu "nvidia_smi_temperature_gpu"; unit = "celsius"; th = tempThresholds; x = 0; y = 14; })

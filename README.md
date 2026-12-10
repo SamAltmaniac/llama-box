@@ -1,53 +1,41 @@
 # llama-box
 
-NixOS 26.11 flake for the LLM box: an **RTX 5070** on the host plus **four GTX 1070s** in a microVM. Together they serve Qwen4-35B-A3B with llama.cpp across 44 GB of VRAM.
+NixOS 26.11 flake for the LLM box: an **RTX 5070** that also drives the display, plus an **RTX 5060 Ti 16 GB**. Both run on NVIDIA's open driver. llama.cpp splits models across their 28 GB of VRAM and keeps whatever doesn't fit in system RAM.
 
-## Why a VM?
+## Hardware
 
-Blackwell (5070) only runs on NVIDIA's *open* kernel modules. Pascal (1070) only runs on the *proprietary* ones. Both use the same module names, so one kernel can't load both drivers. The solution:
-
-```
-┌──────────── host "llama" (NixOS, driver 620 open) ────────────┐
-│  RTX 5070  ── display (XMonad) + CUDA0                        │
-│  llama-server :8080  --rpc 10.77.0.2:50052                    │
-│        │  tap "vm-pascal" (10.77.0.1 ⇄ 10.77.0.2)             │
-│  ┌─────▼──── microVM "pascal" (qemu, VFIO, driver 580) ────┐  │
-│  │  4× GTX 1070 ── ggml-rpc-server :50052 (RPC0..RPC3)     │  │
-│  └─────────────────────────────────────────────────────────┘  │
-└───────────────────────────────────────────────────────────────┘
-```
-
-| | Host | Guest |
+| | RTX 5070 | RTX 5060 Ti |
 |---|---|---|
-| Driver | `production` (620.x), open modules | `legacy_580`, proprietary |
-| CUDA | 13.x, `sm_120` | 12.9 (last with Pascal), `sm_61` |
-| llama.cpp | upstream master (`qwen4exp` arch) + RPC + web UI | same source, RPC server only |
+| VRAM | 12 GB, minus ~0.5–1 GB for the desktop | 16 GB |
+| Role | display + compute | compute |
+| Slot | the x16 slot, with the monitor cable | any other slot; a riser is fine |
+| In llama.cpp | usually `CUDA0` | usually `CUDA1` |
 
-The n-gram embedding table (`per_layer_token_embd`, roughly 13–18 GB at Q5, an estimate) stays in host RAM by default. llama.cpp keeps input-layer tensors on the CPU and memory-maps them, so rows page in only as tokens use them, and the lookup costs almost nothing.
+Both cards are Blackwell (`sm_120`). That means one driver (`production`, open modules) and one CUDA build. CUDA lists the faster card first, so the 5070 is normally `CUDA0`; the llama-server log shows the mapping.
+
+**How models are placed.** llama-server runs with `--fit on`. At start it measures each card's free VRAM and spreads the layers over both cards, leaving 1 GB spare on each. If the model is still too big, it keeps the MoE expert weights of some layers in RAM, where the CPU runs them.
+
+Qwen4's n-gram embedding table (`per_layer_token_embd`, roughly 13–18 GB at Q5, an estimate) stays in host RAM regardless. llama.cpp keeps input-layer tensors on the CPU and memory-maps them, so rows page in only as tokens use them, and the lookup costs almost nothing.
 
 ## Layout
 
 ```
-flake.nix               inputs: nixpkgs 26.11, disko, microvm.nix, llama.cpp
+flake.nix               inputs: nixpkgs 26.11, disko, llama.cpp
 settings.nix            ← everything machine-specific; edit this
-hosts/llama/            host: boot, VFIO, 5070 driver, network, VM
-hosts/pascal/           guest: 1070 driver, ggml-rpc-server
+hosts/llama/            boot, NVIDIA driver, GPU power caps, network, users
 modules/llama-server.nix  model download + llama-server unit
 modules/desktop/        XMonad, Xmobar, Rofi, Ghostty, Firefox (LaserWave, Iosevka)
 modules/remote-access.nix  Tailscale + Funnel/serve for llama-server and Grafana
 modules/monitoring/     Prometheus, GPU/node exporters, Grafana + dashboard
 modules/model-storage.nix  optional RAID 0 SATA SSD array for /opt/models
-scripts/iommu-groups.sh
 ```
 
 ## 0. BIOS / UEFI
 
-- CPU virtualisation on (**SVM / AMD-V**, or **VT-x** on Intel)
-- **IOMMU** on (**AMD-Vi**, or **VT-d** on Intel)
 - **Above 4G Decoding** on, **CSM** off (UEFI boot)
 - Monitor cable on the **5070**
 
-The config assumes an AMD CPU (`kvm-amd`, `amd_iommu=on`). On Intel, use `kvm-intel` in `hosts/llama/hardware.nix` and `intel_iommu=on` in `hosts/llama/default.nix`.
+No virtualisation or IOMMU settings are needed. The config assumes an AMD CPU (AMD microcode, `kvm-amd`). On Intel, see `hosts/llama/hardware.nix`.
 
 ## 1. Boot the installer and collect IDs
 
@@ -59,21 +47,18 @@ nix-shell -p git pciutils
 git clone https://github.com/SamAltmaniac/llama-box /tmp/llama-box
 cd /tmp/llama-box
 
-lspci -Dnn | grep -i nvidia      # PCI addresses + vendor:device IDs
+lspci -nn | grep -i nvidia       # both cards should be listed
 ls -l /dev/disk/by-id/           # install disk
-bash scripts/iommu-groups.sh     # see "IOMMU groups" below
 ```
 
 Edit `settings.nix`:
 - `disk`: the `/dev/disk/by-id/...` path
-- `pascal.pciDevices`: each 1070's `.0` **and** `.1` (audio) address
-- `pascal.vfioIds`: normally `10de:1b81` + `10de:10f0`; check against `lspci -nn`
 - `user.sshKeys`, `user.name`
 - `llm.model`: which model to run, from the profiles in `llm.models`. The default is `qwen4-35b`. See *Switching models* below.
 
 Flakes only see tracked files, so run `git add -A` after editing.
 
-> **This repo is public.** Everything in `settings.nix` is published when you push. That includes the disk ID, the PCI layout and your SSH *public* keys, which is fine. Never put private keys, tokens or real passwords in it. `initialPassword` is only a first-boot placeholder, so change it with `passwd`.
+> **This repo is public.** Everything in `settings.nix` is published when you push. That includes the disk ID, GPU bus IDs and your SSH *public* keys, which is fine. Never put private keys, tokens or real passwords in it. `initialPassword` is only a first-boot placeholder, so change it with `passwd`.
 
 ## 2. Install
 
@@ -96,23 +81,22 @@ reboot
 
 ### Build time
 
-Expect about **1½–3 hours** on a 4-core/8-thread desktop CPU. That's an estimate, not a measured run. Nothing unfree comes from the NixOS binary cache, and the custom CUDA targets mean llama.cpp is always compiled locally:
+Expect about **1–1½ hours** on a 4-core/8-thread desktop CPU. That's an estimate, not a measured run. Nothing unfree comes from the NixOS binary cache, and the custom CUDA targets mean llama.cpp is always compiled locally:
 
 | Step | Compiled or downloaded | Rough time |
 |---|---|---|
-| llama.cpp, host (CUDA 13, sm_120, + web UI) | compiled: hundreds of CUDA kernel files | 40–75 min |
-| llama.cpp, VM (CUDA 12.9, sm_61) | compiled: same again | 40–75 min |
-| NVIDIA kernel modules (620 open + legacy 580) | compiled | ~10–20 min |
-| CUDA toolkits 13.x + 12.9 | downloaded from NVIDIA, then patched (several GB) | ~10–20 min |
-| Everything else (kernel, XMonad, microvm…) | binary cache | a few min |
+| llama.cpp (CUDA 13, sm_120, + web UI) | compiled: hundreds of CUDA kernel files | 40–75 min |
+| NVIDIA kernel modules (620 open) | compiled | ~5–10 min |
+| CUDA toolkit 13.x | downloaded from NVIDIA, then patched (several GB) | ~5–10 min |
+| Everything else (kernel, XMonad…) | binary cache | a few min |
 
 The model download happens separately at first boot (`llama-model-fetch`). Q5_K_XL is about 43 GB, roughly an hour at 100 Mbps.
 
 ### Install tips
 
 - **Keep build files off the RAM disk.** The installer's `/tmp` lives in RAM, and a CUDA build tree can fill it and fail partway. `TMPDIR=/mnt/tmp` (above) puts it on the target disk.
-- **Build one derivation at a time.** With the defaults, Nix may start both llama.cpp builds together, and 16 nvcc processes can exhaust 32 GB of RAM. `--max-jobs 1` compiles them one after another, each using all cores. Use the same flag on later `nixos-rebuild` runs that rebuild llama.cpp.
-- **Optional: get a working system first.** In `hosts/llama/default.nix`, comment out `../../modules/llama-server.nix` and the `microvm.vms.pascal` block. Install and reboot into a working system in about 20–30 minutes. Then restore them and run `nixos-rebuild switch --flake .#llama --sudo --max-jobs 1`. The long CUDA builds then run with the machine already usable, and you can resume if anything fails.
+- **Build one derivation at a time.** The llama.cpp CUDA build already uses every core, and each nvcc process can take 1–2 GB of RAM. If Nix runs other builds alongside it, 32 GB can run out. `--max-jobs 1` builds one thing at a time, each using all cores. Use the same flag on later `nixos-rebuild` runs that rebuild llama.cpp.
+- **Optional: get a working system first.** In `hosts/llama/default.nix`, comment out `../../modules/llama-server.nix`. Install and reboot into a working system in about 20–30 minutes. Then restore them and run `nixos-rebuild switch --flake .#llama --sudo --max-jobs 1`. The long CUDA build then runs with the machine already usable, and you can resume if anything fails.
 
 ## 3. After first boot
 
@@ -137,7 +121,7 @@ Or rebuild straight from GitHub, with no checkout or token needed:
 nixos-rebuild switch --flake github:SamAltmaniac/llama-box#llama --sudo
 ```
 
-Only do this once your real `settings.nix` (disk, PCI addresses, keys) has been pushed. Otherwise it builds with the placeholders.
+Only do this once your real `settings.nix` (disk, keys) has been pushed. Otherwise it builds with the placeholders.
 
 ### Pulling updates onto the machine
 
@@ -161,6 +145,22 @@ git push
 
 If something breaks, `sudo nixos-rebuild switch --rollback` goes back to the previous generation. You can also pick an older generation from the boot menu.
 
+### Upgrading from the old 1070 + VM setup
+
+Earlier versions of this repo ran four GTX 1070s in a microVM. To move an installed box to the 5070 + 5060 Ti layout:
+
+1. **Pull and stage the new config** (it takes effect at the next boot, so nothing changes under the running system):
+   ```sh
+   cd ~/llama-box
+   git add -A && git commit -m "llama: local settings"   # skip if nothing changed
+   git pull --rebase
+   nixos-rebuild boot --flake .#llama --sudo --max-jobs 1
+   ```
+   If you had edited the old `pascal` block in `settings.nix`, the pull stops on a conflict there. Delete the whole `pascal = { … };` block and the conflict markers, keep your `disk` and `user` values, then `git add settings.nix && git rebase --continue`.
+2. **Swap the hardware.** Power off, remove the 1070s and their risers, and fit the 5060 Ti. Keep the 5070 in the x16 slot with the monitor on it.
+3. **Boot and check** (section 4). The BIOS virtualisation and IOMMU settings can stay as they are; nothing uses them now.
+4. **Tidy up.** The VM's leftover state can go: `sudo rm -rf /var/lib/microvms`. Push your settings commit if this box has push access.
+
 Updating llama.cpp to the latest master:
 
 ```sh
@@ -170,11 +170,9 @@ nix flake update llama-cpp && nixos-rebuild switch --flake .#llama --sudo
 ## 4. Check it's working
 
 ```sh
-systemctl status microvm@pascal          # VM up?
-ssh -J $USER@llama root@10.77.0.2 nvidia-smi   # four 1070s in the guest
+nvidia-smi                               # both cards, with llama-server using each
 systemctl status llama-model-fetch       # GGUF download (first use of a model, tens of GB)
-journalctl -fu llama-server              # look for RPC0..RPC3 + CUDA0 and the layer split
-nvidia-smi                               # 5070 on the host
+journalctl -fu llama-server              # CUDA0/CUDA1 and how --fit placed the layers
 curl -H "Authorization: Bearer $(sudo sed -n 2p /var/lib/llama-secrets/api-keys)" localhost:8080/v1/models
 ```
 
@@ -221,7 +219,7 @@ For Funnel, the Tailscale admin console has to allow it, and HTTPS certificates 
 
 ## Monitoring dashboard
 
-Grafana shows every card's temperature, power, VRAM, utilisation, fan, clocks, power limit and P-state, for the 5070 on the host and the 1070s in the VM. It also shows llama-server tokens/s and requests, host CPU, CPU temperature, RAM and disk, and whether the VM and llama-server are up.
+Grafana shows each card's temperature, power, VRAM, utilisation, fan, clocks, power limit and P-state. It also shows llama-server tokens/s and requests, host CPU, CPU temperature, RAM and disk, and whether llama-server is up.
 
 | Where | URL |
 |---|---|
@@ -235,7 +233,7 @@ sudo cat /var/lib/grafana-secrets/admin-password
 You can change it in Grafana afterwards. It's only used to create the account on first start.
 
 **How it's wired**
-- `prometheus-nvidia-gpu-exporter` runs on the host (5070) and inside the VM (1070s, on `10.77.0.2:9835`).
+- `prometheus-nvidia-gpu-exporter` reports both cards.
 - The node exporter covers CPU, RAM, disk, CPU temperature and systemd unit states.
 - llama-server runs with `--metrics`. Prometheus scrapes it with its own key, `/var/lib/llama-secrets/metrics-key`, which is also added to the server's key list.
 - Prometheus keeps 30 days of 5-second samples, on `127.0.0.1:9090` only.
@@ -275,7 +273,7 @@ Keys (Super = the Windows key):
 | `Super+q` | restart xmonad into the latest build (after `nixos-rebuild switch`) |
 | `Super+Shift+q` | log out |
 
-The bar shows workspaces, layout and window title on the left. On the right it shows VM and llama-server status (● running / ○ stopped), 5070 utilisation and VRAM, CPU, memory, and the date.
+The bar shows workspaces, layout and window title on the left. On the right it shows llama-server status (● running / ○ stopped), each card's utilisation and VRAM, CPU, memory, and the date.
 
 After changing anything in `modules/desktop/`, run `nixos-rebuild switch`, then:
 - **xmonad.hs:** press `Super+q`.
@@ -290,10 +288,12 @@ After changing anything in `modules/desktop/`, run `nixos-rebuild switch`, then:
 
 | Profile | Model | Type | File | Notes |
 |---|---|---|---|---|
-| `qwen4-35b` (default) | Qwen4-35B-A3B, UD-Q5_K_XL | MoE, 3B active | 43.2 GB (2 parts) | n-gram table stays in host RAM |
-| `inkling-2-mini` | Inkling 2 Mini, Q8_0 (ggml-org) | looped MoE, 3.4B active | 27.8 GB | strong for its size; all on GPUs |
-| `gemma-4-26b` | Gemma 4 26B-A4B, Q8_0 | MoE, 3.8B active | 26.9 GB | all on GPUs |
-| `muse-glimmer-30b` | Muse Glimmer 30B, UD-Q6_K_XL | **dense** 29.6B | 26.3 GB | agent-tuned; slower, ~10 tok/s expected |
+| `qwen4-35b` (default) | Qwen4-35B-A3B, UD-Q5_K_XL | MoE, 3B active | 43.2 GB (2 parts) | n-gram table in RAM; `--fit` keeps some experts in RAM too |
+| `inkling-2-mini` | Inkling 2 Mini, Q8_0 (ggml-org) | looped MoE, 3.4B active | 27.8 GB | strong for its size; a few GB of experts in RAM |
+| `gemma-4-26b` | Gemma 4 26B-A4B, Q8_0 | MoE, 3.8B active | 26.9 GB | a few GB of experts in RAM |
+| `muse-glimmer-30b` | Muse Glimmer 30B, UD-Q5_K_XL | **dense** 29.6B | 21.8 GB | agent-tuned; slowest; all on the GPUs |
+
+The "in RAM" sizes depend on how much VRAM the desktop is using when llama-server starts. Experts in RAM cost some speed but little else. A dense model has no experts to move, so its layers would go to the CPU whole, which is much slower. That's why Muse Glimmer uses a quant that fits on the GPUs.
 
 To switch, edit the `model` line, then:
 ```sh
@@ -357,28 +357,18 @@ The mount uses `nofail`, so the box still boots if the array is missing. The mod
 
 ## Tuning (settings.nix → `llm`)
 
-- Per-model flags go in that profile's `args`. For example, the `qwen4-35b` profile notes how to move the n-gram table to the 5070 (`--override-tensor per_layer_token_embd=CUDA0`). At Q5 the table is likely bigger than the 5070's ~11 GB usable VRAM.
-- `tensorSplit`: device order is **RPC0..RPC3 (1070s) then CUDA0 (5070)**. If unset, llama.cpp splits by free memory.
-- `contextSize`: only 10 of the 40 layers keep a KV cache, so 128k is cheap.
-- `pascal.powerLimitWatts` (default `100`, stock 150): per-card power cap for the 1070s, set in the VM at boot. Inference is mostly memory-bound, so this costs a few percent of tok/s. Check it with `ssh root@10.77.0.2 nvidia-smi -q -d POWER`. Set `null` for stock.
-- `extraArgs`: anything else, e.g. MTP/speculative flags once they're documented for Qwen4.
+- Per-model flags go in that profile's `args`. For example, the `qwen4-35b` profile notes how to move the n-gram table to a GPU (`--override-tensor per_layer_token_embd=CUDA1`). Only try it with a smaller quant: at Q5 the table won't fit beside the layers. Any `--override-tensor` turns `--fit`'s placement off.
+- `tensorSplit`: a manual split in llama.cpp's device order (`CUDA0` = 5070, `CUDA1` = 5060 Ti; check the log), e.g. `"11,15"`. Leave it `null` to let `--fit` decide. Setting it turns `--fit`'s placement off.
+- `context`: per model. Qwen4 keeps a KV cache in only 10 of its 40 layers, so 128k is cheap.
+- `gpus.powerLimits`: per-card power caps in watts, keyed by PCI bus ID, set at boot by the `gpu-power-limit` service. Get the IDs and allowed range with `nvidia-smi --query-gpu=index,name,pci.bus_id,power.default_limit,power.min_limit,power.max_limit --format=csv`. Token generation is memory-bound, so a modest cap (e.g. 5070 at 200 W, 5060 Ti at 150 W) costs a few percent of tok/s; prompt processing slows a bit more. Empty (the default) = stock.
+- `extraArgs`: anything else for every model. For example, `[ "--fit-target" "2048,1024" ]` leaves 2 GB free on `CUDA0` (the display card) instead of 1 GB. Or MTP/speculative flags once they're documented for Qwen4.
 
 ## Gotchas
 
-**IOMMU groups.** Each 1070 (with its audio function) must sit in a group with nothing the host needs. Cards on chipset-attached lanes, or behind risers and PCIe switches, may be grouped with USB, SATA or the NIC. If so, passthrough fails at VM start. The fallback is the zen kernel with the ACS override:
+**Desktop VRAM on the 5070.** `--fit` measures free VRAM when llama-server starts, which can be before anyone logs in. X, Firefox and other GPU apps on the 5070 then use some of the 1 GB it left spare. If the log shows CUDA out-of-memory errors on the 5070 after you open apps, raise its margin with `--fit-target` (see Tuning) and restart llama-server.
 
-```nix
-# hosts/llama/default.nix
-boot.kernelPackages = pkgs.linuxPackages_zen;
-boot.kernelParams = [ "pcie_acs_override=downstream,multifunction" ];
-```
+**The second card's slot.** Layer splitting only passes small activations between cards, so a PCIe x1 riser barely affects generation speed. It does slow model loading, and prompt processing when experts are kept in RAM (they're copied to a GPU for each batch). If the board has both, use a PCIe 3.0 x1 slot rather than 2.0: it's twice as fast. Give a riser its own PSU cable rather than a daisy-chained one.
 
-That weakens isolation between devices, which is acceptable for a home box.
+**RAM.** 32 GB is shared between the memory-mapped n-gram table, any experts `--fit` keeps in RAM, and the OS. Cold rows of the table simply stay on disk.
 
-**Guest RAM.** VFIO pins all of it (4 GB). Host RAM is shared between that, the n-gram table (memory-mapped, roughly 13–18 GB at Q5, paged in as used) and the OS. 32 GB is enough, and cold rows of the table simply stay on disk.
-
-**Load time.** On start, llama-server pushes the 1070s' share of the weights (tens of GB) into the VM over virtio. The unit allows 10 minutes for this.
-
-**Pascal kernel speed.** Qwen4's sparse-attention and DeltaNet kernels may be slow on Pascal. If generation crawls, use `tensorSplit` to put more layers on the 5070.
-
-**rpc-server has no auth.** It only listens on the host↔VM link (10.77.0.2), which is the only place it should be exposed.
+**Power.** Stock limits are 250 W (5070) and 180 W (5060 Ti). Inference rarely holds both at the limit at once, because a layer split runs the cards one after the other. Caps are in Tuning.

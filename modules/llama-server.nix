@@ -1,23 +1,24 @@
-# llama-server on the host: local RTX 5070 (CUDA0) + the four 1070s in the
-# Pascal microVM over RPC (RPC0..RPC3 — llama.cpp puts RPC devices first).
+# llama-server across both GPUs: RTX 5070 + RTX 5060 Ti, layer split.
+# CUDA lists the faster card first, so normally CUDA0 = 5070, CUDA1 = 5060 Ti
+# (the startup log prints the mapping).
 { config, lib, pkgs, settings, ... }:
 let
   cfg = config.services.llama-box;
   llm = settings.llm;
-  p = settings.pascal;
   keyFile = settings.remote.apiKeyFile;
   m = llm.models.${llm.model} or (throw
     "settings.llm.model = \"${llm.model}\" is not in settings.llm.models (${lib.concatStringsSep ", " (builtins.attrNames llm.models)})");
   modelDir = "${llm.modelDir}/${llm.model}";
   modelPath = "${modelDir}/${m.file}";
-  rpcEndpoint = "${p.guestAddr}:${toString p.rpcPort}";
 
   args = [
     "--model" modelPath
     "--host" "0.0.0.0"
     "--port" (toString llm.port)
-    "--rpc" rpcEndpoint
-    "--n-gpu-layers" "999"
+    # No --n-gpu-layers: --fit places layers by free VRAM per card and, if the
+    # model is too big, keeps some MoE experts in RAM. It only adjusts what is
+    # left unset (a manual tensorSplit or --override-tensor turns it off).
+    "--fit" "on"
     "--split-mode" "layer"
     "--flash-attn" "on"
     "--cache-type-k" "q8_0"
@@ -52,23 +53,13 @@ let
     fi
     chmod 600 ${keyFile} "$metrics"
   '';
-
-  waitForRpc = pkgs.writeShellScript "wait-for-rpc" ''
-    for _ in $(seq 1 120); do
-      ${pkgs.netcat-openbsd}/bin/nc -z ${p.guestAddr} ${toString p.rpcPort} && exit 0
-      sleep 2
-    done
-    echo "rpc-server at ${rpcEndpoint} never came up" >&2
-    exit 1
-  '';
 in
 {
   options.services.llama-box.package = lib.mkOption {
     type = lib.types.package;
-    # Host build: CUDA (default cudaPackages, sm_120 via nixpkgs.config) + RPC.
+    # CUDA build (default cudaPackages, sm_120 via nixpkgs.config).
     default = pkgs.llamaPackages.llama-cpp.override {
       useCuda = true;
-      useRpc = true;
     };
     description = "llama.cpp build used on the host.";
   };
@@ -108,16 +99,13 @@ in
     };
 
     systemd.services.llama-server = {
-      description = "llama-server: ${llm.model} (5070 + 4x1070 over RPC)";
+      description = "llama-server: ${llm.model} (5070 + 5060 Ti)";
       wantedBy = [ "multi-user.target" ];
       wants = [ "network-online.target" "llama-model-fetch.service" ];
-      requires = [ "microvm@pascal.service" ]
-        ++ lib.optional (keyFile != null) "llama-api-key-init.service";
-      partOf = [ "microvm@pascal.service" ]; # restart when the VM restarts
+      requires = lib.optional (keyFile != null) "llama-api-key-init.service";
       after = [
         "network-online.target"
         "llama-model-fetch.service"
-        "microvm@pascal.service"
         "nvidia-persistenced.service"
       ] ++ lib.optional (keyFile != null) "llama-api-key-init.service";
       unitConfig = {
@@ -125,7 +113,6 @@ in
         RequiresMountsFor = llm.modelDir;
       };
       serviceConfig = {
-        ExecStartPre = waitForRpc;
         ExecStart = "${cfg.package}/bin/llama-server ${lib.escapeShellArgs args}"
           # The key reaches the sandboxed (DynamicUser) service as a systemd credential.
           + lib.optionalString (keyFile != null) " --api-key-file %d/api-keys";
@@ -134,7 +121,7 @@ in
         RestartSec = 15;
         DynamicUser = true;
         SupplementaryGroups = [ "video" "render" ];
-        TimeoutStartSec = "10min"; # pushing the 1070s' weights to the VM takes a while
+        TimeoutStartSec = "10min"; # reading tens of GB from SATA and filling both cards
       };
     };
   };

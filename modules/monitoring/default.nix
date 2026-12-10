@@ -1,12 +1,11 @@
 # Monitoring: Prometheus + Grafana on the host.
-#   - nvidia-gpu exporter on the host (5070) and in the VM (1070s)
+#   - nvidia-gpu exporter (both cards: RTX 5070 + RTX 5060 Ti)
 #   - node exporter (CPU, RAM, disk, CPU temperature, service states)
 #   - llama-server's own /metrics (tokens/s), scraped with an API key
 # Grafana serves the "llama-box" dashboard on :3000 (LAN) and, via Tailscale,
 # on https://<host>.<tailnet>.ts.net:8443 (see modules/remote-access.nix).
 { config, lib, pkgs, settings, ... }:
 let
-  p = settings.pascal;
   keyFile = settings.remote.apiKeyFile;
   metricsKeyFile = "${dirOf keyFile}/metrics-key";
   secretsDir = "/var/lib/grafana-secrets";
@@ -49,12 +48,8 @@ in
     checkConfig = "syntax-only";
     scrapeConfigs = [
       {
-        job_name = "gpu-host";
+        job_name = "gpu";
         static_configs = [{ targets = [ "127.0.0.1:9835" ]; labels.machine = "host"; }];
-      }
-      {
-        job_name = "gpu-vm";
-        static_configs = [{ targets = [ "${p.guestAddr}:9835" ]; labels.machine = "vm"; }];
       }
       {
         job_name = "node";

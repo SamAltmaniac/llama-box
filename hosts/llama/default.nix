@@ -1,6 +1,7 @@
 { config, lib, pkgs, inputs, settings, ... }:
 let
-  p = settings.pascal;
+  nvidiaSmi = "${config.hardware.nvidia.package.bin}/bin/nvidia-smi";
+  powerLimits = settings.gpus.powerLimits;
 in
 {
   imports = [
@@ -20,7 +21,7 @@ in
   # ---------------------------------------------------------------- nixpkgs
   nixpkgs.config = {
     allowUnfree = true;
-    # Host-side CUDA builds target the RTX 5070 only (Blackwell, sm_120).
+    # Both cards are consumer Blackwell (RTX 5070, RTX 5060 Ti): sm_120 only.
     cudaCapabilities = [ "12.0" ];
   };
   nixpkgs.overlays = [ inputs.llama-cpp.overlays.default ];
@@ -39,19 +40,9 @@ in
   boot.loader.systemd-boot.enable = true;
   boot.loader.efi.canTouchEfiVariables = true;
 
-  # VFIO: grab the 1070s before any GPU driver can. The open NVIDIA driver
-  # can't drive Pascal anyway, but this keeps them clean for passthrough.
-  boot.kernelParams = [
-    "amd_iommu=on"
-    "iommu=pt"
-    "vfio-pci.ids=${lib.concatStringsSep "," p.vfioIds}"
-  ];
-  boot.initrd.kernelModules = [ "vfio_pci" "vfio" "vfio_iommu_type1" ];
-  boot.extraModprobeConfig = ''
-    softdep nvidia pre: vfio-pci
-  '';
-
-  # ------------------------------------------------- RTX 5070 (open driver)
+  # -------------------------------- RTX 5070 + RTX 5060 Ti (open driver)
+  # The 5070 drives the display and computes; the 5060 Ti only computes.
+  # llama-server uses both (modules/llama-server.nix).
   hardware.graphics.enable = true;
   services.xserver.videoDrivers = [ "nvidia" ];
   hardware.nvidia = {
@@ -59,7 +50,25 @@ in
     open = true;
     package = config.boot.kernelPackages.nvidiaPackages.production;
     modesetting.enable = true;
+    # Keeps the driver loaded with no client, so power caps stick and CUDA
+    # starts fast.
     nvidiaPersistenced = true;
+  };
+
+  # Optional power caps (settings.gpus.powerLimits), set at every boot.
+  systemd.services.gpu-power-limit = lib.mkIf (powerLimits != { }) {
+    description = "Set GPU power limits";
+    wantedBy = [ "multi-user.target" ];
+    after = [ "nvidia-persistenced.service" ];
+    wants = [ "nvidia-persistenced.service" ];
+    before = [ "llama-server.service" ];
+    serviceConfig = {
+      Type = "oneshot";
+      RemainAfterExit = true;
+      ExecStart = lib.mapAttrsToList
+        (busId: watts: "${nvidiaSmi} -i ${busId} -pl ${toString watts}")
+        powerLimits;
+    };
   };
 
   # Local display (XMonad on the 5070) lives in modules/desktop.
@@ -67,35 +76,20 @@ in
   # --------------------------------------------------------------- network
   networking.useNetworkd = true;
   systemd.network.enable = true;
-  systemd.network.networks = {
-    "10-lan" = {
-      matchConfig.Name = "en*";
-      networkConfig.DHCP = "yes";
-    };
-    # Point-to-point link to the Pascal microVM.
-    "20-vm-pascal" = {
-      matchConfig.Name = "vm-pascal";
-      address = [ "${p.hostAddr}/24" ];
-      networkConfig.ConfigureWithoutCarrier = true;
-    };
+  systemd.network.networks."10-lan" = {
+    matchConfig.Name = "en*";
+    networkConfig.DHCP = "yes";
   };
 
   networking.firewall = {
     enable = true;
-    trustedInterfaces = [ "vm-pascal" ];
     allowedTCPPorts = [ 22 settings.llm.port ];
-  };
-
-  # ------------------------------------------------------- 1070 microVM
-  microvm.vms.pascal = {
-    evaluatedConfig = inputs.self.nixosConfigurations.pascal;
-    autostart = true;
   };
 
   # ------------------------------------------------------------ users/ssh
   users.users.${settings.user.name} = {
     isNormalUser = true;
-    extraGroups = [ "wheel" "video" "kvm" ];
+    extraGroups = [ "wheel" "video" ];
     initialPassword = settings.user.initialPassword;
     openssh.authorizedKeys.keys = settings.user.sshKeys;
   };
@@ -119,7 +113,6 @@ in
     nvtopPackages.nvidia
     python3Packages.huggingface-hub # `hf download ...`
     config.services.llama-box.package
-    (writeShellScriptBin "iommu-groups" (builtins.readFile ../../scripts/iommu-groups.sh))
   ];
 
   system.stateVersion = "26.11";

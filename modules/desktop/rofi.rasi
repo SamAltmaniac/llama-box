@@ -1,4 +1,10 @@
-/* Rofi: LaserWave */
+/* Rofi: LaserWave
+ *
+ * Every widget sets its own background and text colour. Anything left unset
+ * falls back to rofi's built-in theme, whose light grey/beige rows made the
+ * white text unreadable. The built-in theme's colour variables are mapped to
+ * LaserWave below as a second line of defence.
+ */
 configuration {
   modi: "drun,run,window";
   show-icons: true;
@@ -11,13 +17,41 @@ configuration {
 }
 
 * {
+  /* LaserWave. Contrast against bg: fg 15.6:1, mint 9.8:1, muted 8.4:1. */
   bg:     #27212e;
   bg-alt: #3e3549;
   fg:     #ffffff;
-  gray:   #91889b;
+  muted:  #c3bbcc; /* placeholder/hints: 6.2:1 on bg-alt (was #91889b, 3.4:1) */
   pink:   #eb64b9;
   blue:   #40b4c4;
   mint:   #74dfc4;
+  red:    #ff3e7b;
+
+  /* rofi's built-in theme variables, so nothing falls back to its light colours */
+  background:                  @bg;
+  foreground:                  @fg;
+  lightbg:                     @bg-alt;
+  lightfg:                     @fg;
+  border-color:                @pink;
+  separatorcolor:              @bg-alt;
+  normal-background:           @bg;
+  normal-foreground:           @fg;
+  alternate-normal-background: @bg;
+  alternate-normal-foreground: @fg;
+  selected-normal-background:  @pink;
+  selected-normal-foreground:  @bg;
+  active-background:           @bg;
+  active-foreground:           @mint;
+  alternate-active-background: @bg;
+  alternate-active-foreground: @mint;
+  selected-active-background:  @mint;
+  selected-active-foreground:  @bg;
+  urgent-background:           @bg;
+  urgent-foreground:           @red;
+  alternate-urgent-background: @bg;
+  alternate-urgent-foreground: @red;
+  selected-urgent-background:  @red;
+  selected-urgent-foreground:  @bg;
 
   background-color: transparent;
   text-color: @fg;
@@ -32,18 +66,25 @@ window {
   padding: 14px;
 }
 
-mainbox { spacing: 10px; }
+mainbox { spacing: 10px; background-color: @bg; }
 
 inputbar {
   children: [ prompt, entry ];
   spacing: 10px;
   padding: 8px 10px;
   background-color: @bg-alt;
+  text-color: @fg;
   border-radius: 6px;
 }
 
-prompt { text-color: @pink; }
-entry  { placeholder: "search"; placeholder-color: @gray; cursor: text; }
+prompt { background-color: transparent; text-color: @pink; }
+entry  {
+  background-color: transparent;
+  text-color: @fg;
+  placeholder: "search";
+  placeholder-color: @muted;
+  cursor: text;
+}
 
 listview {
   lines: 10;
@@ -51,6 +92,8 @@ listview {
   spacing: 4px;
   fixed-height: false;
   scrollbar: false;
+  border: 0;
+  background-color: @bg;
 }
 
 element {
@@ -58,10 +101,22 @@ element {
   spacing: 10px;
   border-radius: 6px;
 }
-element normal.normal   { text-color: @fg; }
-element alternate.normal { text-color: @fg; }
-element selected.normal { background-color: @pink; text-color: @bg; }
-element-icon { size: 1.3em; background-color: inherit; }
-element-text { background-color: inherit; text-color: inherit; vertical-align: 0.5; }
 
-message { padding: 6px; background-color: @bg-alt; border-radius: 6px; }
+/* All nine row states: normal / alternate / selected x normal / active / urgent.
+ * "active" = e.g. the focused window in the window list. */
+element normal.normal,    element alternate.normal { background-color: @bg;   text-color: @fg;   }
+element normal.active,    element alternate.active { background-color: @bg;   text-color: @mint; }
+element normal.urgent,    element alternate.urgent { background-color: @bg;   text-color: @red;  }
+element selected.normal { background-color: @pink; text-color: @bg; }
+element selected.active { background-color: @mint; text-color: @bg; }
+element selected.urgent { background-color: @red;  text-color: @bg; }
+
+element-icon { size: 1.3em; background-color: transparent; }
+element-text { background-color: transparent; text-color: inherit; vertical-align: 0.5; }
+
+mode-switcher   { spacing: 6px; background-color: @bg; }
+button          { padding: 4px 10px; border-radius: 6px; background-color: @bg-alt; text-color: @muted; }
+button selected { background-color: @pink; text-color: @bg; }
+
+message  { padding: 6px; background-color: @bg-alt; border-radius: 6px; }
+textbox  { background-color: transparent; text-color: @fg; }

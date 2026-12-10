@@ -2,45 +2,31 @@
 
 Plans that aren't built yet. Each section says what would need to change in the config.
 
-## Replacing the 1070s with RTX 3060s, one at a time
+## Done: GTX 1070s replaced by an RTX 5060 Ti (Dec 2026)
 
-**Key point:** the 3060 is Ampere (`sm_86`). It works with the same **open** NVIDIA driver and CUDA 13 as the 5070, so 3060s go **on the host**, not in the VM. Only the remaining 1070s need the `pascal` microVM and its proprietary 580 driver.
+The four 1070s, their microVM, the legacy 580 driver and llama.cpp RPC are gone. Both cards now sit on the host with the open driver, and llama-server's `--fit` places layers by free VRAM. The old layout is in the git history if it's ever needed again.
 
-### Stages
+## Adding more cards
 
-| Stage | Host (open driver) | VM (580 driver) | Usable VRAM |
+Any further NVIDIA card from Turing (RTX 20) onwards works with the same open driver, on the host, with no VM. Riser lanes barely matter for a layer split; they mainly slow model loading and prompt processing when experts are kept in RAM.
+
+| Card | VRAM | CUDA arch | Config change |
 |---|---|---|---|
-| Now | 5070 | 4× 1070 | 44 GB |
-| 1 swap | 5070 + 3060 | 3× 1070 | 48 GB |
-| 2 swaps | 5070 + 2× 3060 | 2× 1070 | 52 GB |
-| 3 swaps | 5070 + 3× 3060 | 1× 1070 | 56 GB |
-| Done | 5070 + 4× 3060 | **no VM, no RPC** | 60 GB |
+| Another RTX 5060 Ti 16 GB | 16 GB | `sm_120` | none |
+| RTX 3060 12 GB (used) | 12 GB | `sm_86` | add `"8.6"` to `nixpkgs.config.cudaCapabilities` in `hosts/llama/default.nix`; roughly doubles the llama.cpp build time |
+| RTX 4060 Ti 16 GB | 16 GB | `sm_89` | add `"8.9"`, same build-time cost |
 
-llama-server copes with the mix as it is. The VM's 1070s appear as `RPC0…`, then the local cards as `CUDA0` (5070), `CUDA1…` (3060s), and layers split across all of them. When the last 1070 goes, so do the VM, the RPC network hops, the legacy 580 driver and the Pascal kernel risk for Qwen4.
+- **VRAM target:** a third 16 GB card (44 GB total) should hold every layer of Qwen4-35B-A3B at Q5, with no experts in RAM (estimate; the n-gram table stays in RAM either way).
+- **Power:** add each card to `settings.gpus.powerLimits` if the PSU is tight. Check the PSU's 12 V capacity and give each riser its own cable.
+- **Avoid 8 GB cards.** They add little next to 12–16 GB ones.
 
-### Config changes needed
+## Power-limiting the 5070 (and the 5060 Ti)
 
-1. **Each swap:** remove that 1070's two PCI addresses (`.0` and `.1`) from `settings.pascal.pciDevices`. Leave `vfioIds` alone: it only matches 1070 IDs (`10de:1b81`, `10de:10f0`), so a 3060 is never bound to VFIO or passed to the VM.
-2. **Host CUDA targets:** `hosts/llama/default.nix` builds the host llama.cpp for `sm_120` only. Add `"8.6"` to `nixpkgs.config.cudaCapabilities` at the first swap. That roughly doubles the host llama.cpp build time.
-3. **Host power caps:** the current cap (`pascal.powerLimitWatts`) only runs inside the VM. 3060s need a host-side `nvidia-smi -i <idx> -pl <W>` service. Stock is 170 W; start at about 130 W. Use stable GPU UUIDs or PCI addresses, not indices.
-4. **Drop the VM automatically:** today, an empty `pciDevices` would still start a GPU-less VM, and llama-server would wait for RPC. Make it conditional: no 1070s means no `microvm.vms.pascal`, no `--rpc`, no `requires = microvm@pascal`, and no wait-for-RPC step.
-5. **Suggested shape:** a `hostGpus` setting (CUDA archs + per-card power caps) next to `pascal`, so each swap is just editing two lists in `settings.nix` and rebuilding.
+**Optional now.** The whole box draws far less than the old five-card setup, so caps are mainly for heat and noise.
 
-### Hardware notes
-
-- **Buy the 12 GB 3060.** The 8 GB model is no better than a 1070 for this.
-- **Power:** a 3060 is 170 W stock against 150 W for a 1070, and less once capped. Check the PSU's 12 V capacity and riser power (independent cable runs, no daisy-chaining).
-- **Riser lanes barely matter.** A layer split only moves small activations between cards. x1 links mainly slow the initial model load.
-- **Bigger models:** at 60 GB, Qwen4-35B-A3B at Q8_0 fits comfortably. For the Flash-Next streaming idea (`flashnext-streaming-with-1070s.md`), 3060s could hold whole layers natively, with no RPC.
-
-## Power-limiting the 5070
-
-**Probably worth doing, mainly for PSU headroom and heat. Don't expect efficiency gains for decoding.**
-
-- Stock board power is about **250 W**. Token generation is mostly limited by memory bandwidth, so a cap mainly lowers the core clock:
+- Stock board power: 5070 about **250 W**, 5060 Ti about **180 W**. Token generation is mostly limited by memory bandwidth, so a cap mainly lowers the core clock:
   - generation (decode) speed should drop only a few percent;
-  - prompt processing (prefill) is compute-bound, so it slows more, maybe 10–15% at ~200 W.
-- In the current layer split the cards run one after another, so the 5070 spends much of each token waiting on the 1070s and seldom stays near its limit. A cap mostly trims prefill peaks and power spikes.
-- The case for doing it is the whole box: 5070 at 250 W plus 4× 1070 (600 W stock, 400 W capped) plus the CPU. Spikes on a mining-style PSU and riser setup are the real risk.
-- **Suggested start: 200 W (80%).** Check the allowed range with `nvidia-smi -q -d POWER`. Compare tok/s and prefill speed in the `llama-server` log before and after.
-- **Config:** the same host-side power-cap service as item 3 above, with the 5070 as one entry in `hostGpus`.
+  - prompt processing (prefill) is compute-bound, so it slows more, maybe 10–15% at ~80% of stock.
+- In a layer split the cards run one after another, so neither stays near its limit for long. A cap mostly trims prefill peaks and power spikes.
+- **Suggested start:** 5070 at 200 W, 5060 Ti at 150 W. Compare tok/s and prefill speed in the `llama-server` log (or the Grafana LLM row) before and after.
+- **Config:** `settings.gpus.powerLimits`, keyed by PCI bus ID (see the README's Tuning section).

@@ -10,10 +10,14 @@ let
   nvidiaSmi = "${config.hardware.nvidia.package.bin}/bin/nvidia-smi";
 
   # Xmobar helpers ----------------------------------------------------------
+  # One entry per card, e.g. "gpu 5070 12% 3.1/12G  5060Ti 40% 10.2/16G".
   gpuStatus = pkgs.writeShellScript "xmobar-gpu" ''
-    ${nvidiaSmi} --query-gpu=utilization.gpu,memory.used,memory.total \
+    ${nvidiaSmi} --query-gpu=name,utilization.gpu,memory.used,memory.total \
       --format=csv,noheader,nounits 2>/dev/null \
-      | ${pkgs.gawk}/bin/awk -F', ' 'NR==1 { printf "<fc=#b381c5>gpu</fc> %s%% %.1f/%.0fG", $1, $2/1024, $3/1024 }'
+      | ${pkgs.gawk}/bin/awk -F', ' '
+          { n = $1; sub(/^NVIDIA /, "", n); sub(/^GeForce /, "", n); sub(/^RTX /, "", n); gsub(/ /, "", n)
+            out = out sprintf("%s<fc=#91889b>%s</fc> %s%% %.1f/%.0fG", (NR > 1 ? "  " : ""), n, $2, $3/1024, $4/1024) }
+          END { if (NR) printf "<fc=#b381c5>gpu</fc> %s", out }'
   '';
 
   llmStatus = pkgs.writeShellScript "xmobar-llm" ''
@@ -24,7 +28,7 @@ let
         printf '<fc=#91889b>○ %s</fc>' "$2"
       fi
     }
-    printf '%s  %s' "$(dot microvm@pascal.service vm)" "$(dot llama-server.service llm)"
+    dot llama-server.service llm
   '';
 
   xmobarrc = pkgs.writeText "xmobarrc" ''
