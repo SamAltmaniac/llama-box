@@ -1,6 +1,6 @@
 # llama-server across both GPUs: RTX 5070 + RTX 5060 Ti, layer split.
-# CUDA lists the faster card first, so normally CUDA0 = 5070, CUDA1 = 5060 Ti
-# (the startup log prints the mapping).
+# CUDA device names follow PCI bus order (CUDA_DEVICE_ORDER=PCI_BUS_ID), the
+# same as nvidia-smi's index; settings.llm.devices picks the order they're used.
 { config, lib, pkgs, settings, ... }:
 let
   cfg = config.services.llama-box;
@@ -28,6 +28,7 @@ let
     "--jinja"
     "--metrics" # Prometheus endpoint at /metrics (needs an API key when one is set)
   ]
+  ++ lib.optionals (llm.devices != null) [ "--device" (lib.concatStringsSep "," llm.devices) ]
   ++ lib.optionals (llm.tensorSplit != null) [ "--tensor-split" llm.tensorSplit ]
   ++ m.args
   ++ llm.extraArgs;
@@ -112,6 +113,8 @@ in
         ConditionPathExists = modelPath;
         RequiresMountsFor = llm.modelDir;
       };
+      # CUDA's default order is "fastest first", which needn't match nvidia-smi.
+      environment.CUDA_DEVICE_ORDER = "PCI_BUS_ID";
       serviceConfig = {
         ExecStart = "${cfg.package}/bin/llama-server ${lib.escapeShellArgs args}"
           # The key reaches the sandboxed (DynamicUser) service as a systemd credential.

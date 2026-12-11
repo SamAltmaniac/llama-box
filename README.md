@@ -9,9 +9,17 @@ NixOS 26.11 flake for the LLM box: an **RTX 5070** that also drives the display,
 | VRAM | 12 GB, minus ~0.5–1 GB for the desktop | 16 GB |
 | Role | display + compute | compute |
 | Slot | the x16 slot, with the monitor cable | any other slot; a riser is fine |
-| In llama.cpp | usually `CUDA0` | usually `CUDA1` |
+| Used by llama.cpp | first | second |
 
-Both cards are Blackwell (`sm_120`). That means one driver (`production`, open modules) and one CUDA build. CUDA lists the faster card first, so the 5070 is normally `CUDA0`; the llama-server log shows the mapping.
+Both cards are Blackwell (`sm_120`). That means one driver (`production`, open modules) and one CUDA build.
+
+**Card names and order.** `nvidia-smi` numbers cards in PCI bus order, and the x16 slot often has a *higher* bus number than the other slots, so the 5070 can be index 1. llama-server runs with `CUDA_DEVICE_ORDER=PCI_BUS_ID`, so its `CUDA0`, `CUDA1`… are the same as `nvidia-smi`'s indices. `settings.llm.devices` sets the order llama.cpp uses them in (`--device`). Put the card on the fastest link first: when experts are kept in RAM, prompt processing copies them to the first card for every batch. Check which is which with:
+
+```sh
+nvidia-smi --query-gpu=index,name,pci.bus_id,pcie.link.width.max --format=csv
+```
+
+The card showing a link width of 16 should be first in `devices`.
 
 **How models are placed.** llama-server runs with `--fit on`. At start it measures each card's free VRAM and spreads the layers over both cards, leaving 1 GB spare on each. If the model is still too big, it keeps the MoE expert weights of some layers in RAM, where the CPU runs them.
 
@@ -172,7 +180,7 @@ nix flake update llama-cpp && nixos-rebuild switch --flake .#llama --sudo
 ```sh
 nvidia-smi                               # both cards, with llama-server using each
 systemctl status llama-model-fetch       # GGUF download (first use of a model, tens of GB)
-journalctl -fu llama-server              # CUDA0/CUDA1 and how --fit placed the layers
+journalctl -fu llama-server              # the devices in use and how --fit placed the layers
 curl -H "Authorization: Bearer $(sudo sed -n 2p /var/lib/llama-secrets/api-keys)" localhost:8080/v1/models
 ```
 
@@ -357,11 +365,12 @@ The mount uses `nofail`, so the box still boots if the array is missing. The mod
 
 ## Tuning (settings.nix → `llm`)
 
-- Per-model flags go in that profile's `args`. For example, the `qwen4-35b` profile notes how to move the n-gram table to a GPU (`--override-tensor per_layer_token_embd=CUDA1`). Only try it with a smaller quant: at Q5 the table won't fit beside the layers. Any `--override-tensor` turns `--fit`'s placement off.
-- `tensorSplit`: a manual split in llama.cpp's device order (`CUDA0` = 5070, `CUDA1` = 5060 Ti; check the log), e.g. `"11,15"`. Leave it `null` to let `--fit` decide. Setting it turns `--fit`'s placement off.
+- Per-model flags go in that profile's `args`. For example, the `qwen4-35b` profile notes how to move the n-gram table to a GPU (`--override-tensor per_layer_token_embd=CUDA0`, the 5060 Ti here). Only try it with a smaller quant: at Q5 the table won't fit beside the layers. Any `--override-tensor` turns `--fit`'s placement off.
+- `devices`: which cards llama-server uses, in order, by `nvidia-smi` index (see *Card names and order*). Fastest link first.
+- `tensorSplit`: a manual split, one number per card in `devices` order, e.g. `"11,15"`. Leave it `null` to let `--fit` decide. Setting it turns `--fit`'s placement off.
 - `context`: per model. Qwen4 keeps a KV cache in only 10 of its 40 layers, so 128k is cheap.
 - `gpus.powerLimits`: per-card power caps in watts, keyed by PCI bus ID, set at boot by the `gpu-power-limit` service. Get the IDs and allowed range with `nvidia-smi --query-gpu=index,name,pci.bus_id,power.default_limit,power.min_limit,power.max_limit --format=csv`. Token generation is memory-bound, so a modest cap (e.g. 5070 at 200 W, 5060 Ti at 150 W) costs a few percent of tok/s; prompt processing slows a bit more. Empty (the default) = stock.
-- `extraArgs`: anything else for every model. For example, `[ "--fit-target" "2048,1024" ]` leaves 2 GB free on `CUDA0` (the display card) instead of 1 GB. Or MTP/speculative flags once they're documented for Qwen4.
+- `extraArgs`: anything else for every model. For example, `[ "--fit-target" "2048,1024" ]` leaves 2 GB free on the first card in `devices` (the 5070, which also runs the desktop) instead of 1 GB. Or MTP/speculative flags once they're documented for Qwen4.
 
 ## Gotchas
 

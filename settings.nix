@@ -63,7 +63,7 @@
         # To put the n-gram table on a GPU (only with a smaller quant, after
         # checking sizes in the load log). Note: any --override-tensor turns
         # off --fit's automatic placement.
-        #   [ "--override-tensor" "per_layer_token_embd=CUDA1" ]
+        #   [ "--override-tensor" "per_layer_token_embd=CUDA0" ]  # CUDA0 = 5060 Ti
         args = [ ];
       };
 
@@ -107,11 +107,21 @@
 
     port = 8080;
 
+    # Which GPUs llama-server uses, in order. Names are nvidia-smi's indices
+    # (PCI bus order; the service sets CUDA_DEVICE_ORDER=PCI_BUS_ID so CUDA
+    # agrees): check with
+    #   nvidia-smi --query-gpu=index,name,pci.bus_id,pcie.link.width.max --format=csv
+    # Put the card on the fastest link first: when experts are kept in RAM,
+    # prompt processing copies them to the FIRST card for every batch.
+    # On this box: CUDA0 = RTX 5060 Ti (riser), CUDA1 = RTX 5070 (x16).
+    # null = all cards in index order.
+    devices = [ "CUDA1" "CUDA0" ];
+
     # null = llama.cpp's --fit places layers by each card's free memory,
     # leaving 1 GB spare per card, and keeps MoE experts in RAM if the model
-    # doesn't fit. Or a manual split in llama.cpp's device order (CUDA0 =
-    # 5070, CUDA1 = 5060 Ti; check the llama-server log), e.g. "11,15".
-    # A manual split turns --fit's placement off.
+    # doesn't fit. Or a manual split, one number per card in `devices` order
+    # (5070 then 5060 Ti here), e.g. "11,15". A manual split turns --fit's
+    # placement off.
     tensorSplit = null;
 
     # Extra llama-server flags for every model.
