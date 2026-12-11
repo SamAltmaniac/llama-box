@@ -16,10 +16,10 @@ Both cards are Blackwell (`sm_120`). That means one driver (`production`, open m
 **Card names and order.** `nvidia-smi` numbers cards in PCI bus order, and the x16 slot often has a *higher* bus number than the other slots, so the 5070 can be index 1. llama-server runs with `CUDA_DEVICE_ORDER=PCI_BUS_ID`, so its `CUDA0`, `CUDA1`… are the same as `nvidia-smi`'s indices. `settings.llm.devices` sets the order llama.cpp uses them in (`--device`). Put the card on the fastest link first: when experts are kept in RAM, prompt processing copies them to the first card for every batch. Check which is which with:
 
 ```sh
-nvidia-smi --query-gpu=index,name,pci.bus_id,pcie.link.width.max --format=csv
+nvidia-smi --query-gpu=index,name,pci.bus_id,pcie.link.width.current --format=csv
 ```
 
-The card showing a link width of 16 should be first in `devices`.
+The card with the widest link (`16` in the x16 slot; a riser shows `1`) should be first in `devices`. Use the *current* width: `pcie.link.width.max` reports what the card supports, not the slot.
 
 **How models are placed.** llama-server runs with `--fit on`. At start it measures each card's free VRAM and spreads the layers over both cards, leaving 1 GB spare on each. If the model is still too big, it keeps the MoE expert weights of some layers in RAM, where the CPU runs them.
 

@@ -110,7 +110,7 @@
     # Which GPUs llama-server uses, in order. Names are nvidia-smi's indices
     # (PCI bus order; the service sets CUDA_DEVICE_ORDER=PCI_BUS_ID so CUDA
     # agrees): check with
-    #   nvidia-smi --query-gpu=index,name,pci.bus_id,pcie.link.width.max --format=csv
+    #   nvidia-smi --query-gpu=index,name,pci.bus_id,pcie.link.width.current --format=csv
     # Put the card on the fastest link first: when experts are kept in RAM,
     # prompt processing copies them to the FIRST card for every batch.
     # On this box: CUDA0 = RTX 5060 Ti (riser), CUDA1 = RTX 5070 (x16).
