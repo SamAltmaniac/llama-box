@@ -31,6 +31,40 @@ let
     dot llama-server.service llm
   '';
 
+  # Storage link health, e.g. "chipset 8.0 GT/s x4  sata 4/4".
+  # The CPU-to-chipset PCIe link (00:01.1) carries all four onboard SATA
+  # ports. It was forced to Gen3 with a UEFI variable that a BIOS reset,
+  # CMOS clear or flash quietly undoes, which drops the RAID from ~2.2 GB/s
+  # to ~830 MB/s. Red unless the link is 8 GT/s. "sata n/m" counts drives at
+  # 6.0 Gbps out of the ports with a drive linked; red if any is slower
+  # (the 840 has dropped to 3.0/1.5 Gbps before). Plain sysfs, no root.
+  chipsetLink = "0000:00:01.1";
+  linkStatus = pkgs.writeShellScript "xmobar-link" ''
+    red='#ff3e7b' ok='#74dfc4' label='#91889b'
+    d=/sys/bus/pci/devices/${chipsetLink}
+    speed=$(cat "$d/current_link_speed" 2>/dev/null) # e.g. "8.0 GT/s PCIe"
+    width=$(cat "$d/current_link_width" 2>/dev/null)
+    case "$speed" in
+      8*) c=$ok ;;
+      *) c=$red ;;
+    esac
+    speed=''${speed% PCIe}
+    printf '<fc=%s>chipset</fc> <fc=%s>%s x%s</fc>' "$label" "$c" "''${speed:-?}" "''${width:-?}"
+
+    # Ports with nothing attached read "<unknown>".
+    fast=0 up=0
+    for f in /sys/class/ata_link/*/sata_spd; do
+      [ -r "$f" ] || continue
+      case "$(cat "$f")" in
+        "<unknown>") ;;
+        6.0*) up=$((up + 1)); fast=$((fast + 1)) ;;
+        *) up=$((up + 1)) ;;
+      esac
+    done
+    if [ "$fast" -eq "$up" ] && [ "$up" -gt 0 ]; then c=$ok; else c=$red; fi
+    printf '  <fc=%s>sata</fc> <fc=%s>%s/%s</fc>' "$label" "$c" "$fast" "$up"
+  '';
+
   xmobarrc = pkgs.writeText "xmobarrc" ''
     Config { font = "Iosevka Nerd Font Bold 11"
            , bgColor = "#27212e"
@@ -50,11 +84,12 @@ let
                , Run Memory [ "-t", "<fc=#40b4c4>mem</fc> <usedratio>%" ] 20
                , Run Com "${gpuStatus}" [] "gpu" 20
                , Run Com "${llmStatus}" [] "llm" 50
+               , Run Com "${linkStatus}" [] "link" 600
                , Run Date "<fc=#74dfc4>%a %d %b</fc>  <fc=#ffe261>%H:%M</fc>" "date" 100
                ]
            , sepChar = "%"
            , alignSep = "}{"
-           , template = " %XMonadLog% }{ %llm%   %gpu%   %cpu%   %memory%   %date% "
+           , template = " %XMonadLog% }{ %llm%   %link%   %gpu%   %cpu%   %memory%   %date% "
            }
   '';
 in

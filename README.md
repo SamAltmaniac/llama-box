@@ -281,7 +281,9 @@ Keys (Super = the Windows key):
 | `Super+q` | restart xmonad into the latest build (after `nixos-rebuild switch`) |
 | `Super+Shift+q` | log out |
 
-The bar shows workspaces, layout and window title on the left. On the right it shows llama-server status (● running / ○ stopped), each card's utilisation and VRAM, CPU, memory, and the date.
+The bar shows workspaces, layout and window title on the left. On the right it shows llama-server status (● running / ○ stopped), storage link health, each card's utilisation and VRAM, CPU, memory, and the date.
+
+Storage link health reads like `chipset 8.0 GT/s x4  sata 4/4` and refreshes every minute. The first part is the CPU-to-chipset PCIe link that carries all four SATA ports; it turns red if it is not at 8 GT/s (Gen3), for example after a BIOS reset undoes the forced Gen3 setting, which cuts the model array to about a third of its speed. The second part counts drives linked at 6.0 Gbps out of the drives connected, and turns red if any is slower.
 
 After changing anything in `modules/desktop/`, run `nixos-rebuild switch`, then:
 - **xmonad.hs:** press `Super+q`.
