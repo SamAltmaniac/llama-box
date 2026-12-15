@@ -12,6 +12,7 @@ in
     ../../modules/remote-access.nix
     ../../modules/monitoring
     ../../modules/model-storage.nix
+    ../../modules/agents.nix
   ];
 
   networking.hostName = settings.hostName;

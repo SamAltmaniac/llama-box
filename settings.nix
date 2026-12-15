@@ -128,6 +128,15 @@
     extraArgs = [ ];
   };
 
+  # Coding-agent CLIs from numtide's llm-agents.nix, by package name as listed
+  # at https://numtide.github.io/llm-agents.nix/ . Add a name, rebuild.
+  #   goose-cli  Block's goose agent (command: goose)
+  #   crush      Charm's terminal coding agent
+  agents = [
+    "goose-cli"
+    "crush"
+  ];
+
   remote = {
     # How llama-server (API + chat UI) is reachable beyond the LAN, via Tailscale:
     #   "funnel"  - public HTTPS at https://<hostName>.<tailnet>.ts.net,

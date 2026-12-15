@@ -15,6 +15,12 @@
       url = "github:ggml-org/llama.cpp";
       inputs.nixpkgs.follows = "nixpkgs";
     };
+
+    # Coding-agent CLIs (goose, crush, ...). No `follows`: it is built and
+    # cached against its own pinned nixpkgs-unstable, and following our
+    # stable nixpkgs would miss the binary cache (and can break).
+    # Bump with `nix flake update llm-agents`.
+    llm-agents.url = "github:numtide/llm-agents.nix";
   };
 
   outputs =
