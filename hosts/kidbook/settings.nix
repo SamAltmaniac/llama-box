@@ -49,6 +49,10 @@
     touch = false;
   };
 
+  # Sketch's speech-bubble button: shows the page to the tutor's Show and
+  # Tell on llama (settings.showTell there), which puts it in her diary.
+  showAndTell = true;
+
   # Wi-Fi driver for the BCM4331:
   #   "b43" - open kernel driver + Broadcom firmware (default)
   #   "wl"  - Broadcom's closed driver (broadcom-sta). Use only if b43 is

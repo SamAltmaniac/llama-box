@@ -462,6 +462,24 @@ Her diary chats are also kept in Open WebUI like her tutor chats (**Admin Panel*
 
 The diary is an Open WebUI pipe (`modules/journal/diary.py`), installed before every start by `modules/journal/sync-journal.py`, like Story Time. After the first switch, `sudo systemctl restart open-webui` pins it in her sidebar (it's done for every non-admin account).
 
+## Show and Tell (her drawings, in her diary)
+
+She draws in **Sketch** on her laptop and presses the **speech bubble with a star** in its toolbar. Sketch saves the page and opens **Show and Tell** in her tutor window, which shows the picture and says something like *"Wow, look at that! I can see lots of blue and a little bit of yellow. Tell me all about it! What's happening in your picture?"* She tells it about her picture out loud, and it:
+
+- says back what she told it, praises a particular idea in it, and sometimes adds one small true fact as an example ("did you know cats sleep for most of the day?"),
+- asks one open question each time (who's that, what happens next, what sound would it make, what's just outside the page),
+- when she says **"I'm finished"**, tells her picture story back to her and offers three related things to find out about.
+
+Everything she says is written down word for word on **today's page of My Diary**, next to the picture. When she says "read my diary" there, the day's pictures are shown above the page, and the page includes what she drew ("I drew a picture of our house..."). "Show a different picture" goes back a page in her Sketch book. She can also open Show and Tell from her sidebar: it then shows her newest Sketch page.
+
+**The tutor can't see her picture,** and isn't asked to guess: the local model has no vision, and a confident wrong guess ("what a lovely dog!" for her cat) is worse than none. What's in the picture is whatever she says it is. The only facts it's given are the crayon colours and how much of the page is drawn on, which code counts from the pixels (Sketch has eight fixed crayons, so this is exact apart from the blended edges).
+
+**How the picture gets across.** Sketch keeps its pages on the laptop (`~/Pictures/Sketchbook`), and the diary is on llama. The speech bubble writes a small `.show-and-tell` note naming the page, and Show and Tell asks the laptop's `kid-remote` helper (the one Story Time uses, with the same address and token) for it: `GET /sketch` gives that page if she pressed the button in the last 30 minutes, otherwise her newest page, as a smaller JPEG plus its colours. The helper can only read her Sketchbook folder; it can't write anything there.
+
+**Setup:** the laptop link from Story Time ([On her laptop](#on-her-laptop-pdfs-in-zathura-videos-in-mpv)) and My Diary must be on. Then rebuild both machines, and on llama `sudo systemctl restart open-webui` pins Show and Tell in her sidebar (`journalctl -u open-webui -b | grep showtell-sync`). Settings: `settings.nix` → `showTell`; on the laptop `showAndTell = false;` in `hosts/kidbook/settings.nix` hides the Sketch button.
+
+**What you can see:** `diary show` lists the day's pictures with their file paths and colours, and marks which of her words were about which picture. `diary forget DAY` removes that day's pictures too. Pictures are kept at `/var/lib/open-webui/data/journal/<her account id>/pictures/<date>_<time>.jpg`, on this box only, next to her diary. The same worry-word `!` and the same "go and tell Dad" rule as the diary apply.
+
 ## Clock & Calendar (lessons for the tutor's user)
 
 A web app next to the tutor, at `https://llama.<tailnet>.ts.net:4443/clock/` (same address, tailnet-only). It talks in the tutor's Kokoro voice, and she answers by tapping, so it suits a child who can't read yet.
