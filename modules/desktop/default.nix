@@ -108,6 +108,26 @@ let
     true
   '';
 
+  # Canberra weather from the Bureau of Meteorology, e.g.
+  # "󰖕 21° 12/27 󰖗 0.4mm 30%  ⚠ Severe Thunderstorm". Which station, forecast
+  # area and feeds come from settings.weather; see xmobar-weather.py for what
+  # each part means and how gently it polls. Click it to open BOM's page.
+  weather = settings.weather or null;
+  weatherStatus = pkgs.writeShellScript "xmobar-weather" ''
+    exec ${pkgs.python3}/bin/python3 -I ${./xmobar-weather.py} \
+      ${lib.escapeShellArgs [
+        weather.station weather.forecastArea
+        weather.observations weather.forecasts weather.warnings
+      ]}
+  '';
+
+  # Bar sections, right of the window title, joined by a "|" separator.
+  sep = " <fc=#3e3549>|</fc> ";
+  rightSections =
+    [ "%llm%" "%link%" "%gpu%" "%cpu%" "%memory%" ]
+    ++ lib.optional (weather != null) "<action=`firefox ${weather.url}`>%weather%</action>"
+    ++ [ "%date%" ];
+
   xmobarrc = pkgs.writeText "xmobarrc" ''
     Config { font = "Iosevka Nerd Font Bold 11"
            , bgColor = "#27212e"
@@ -128,11 +148,12 @@ let
                , Run Com "${gpuStatus}" [] "gpu" 20
                , Run Com "${llmStatus}" [] "llm" 50
                , Run Com "${linkStatus}" [] "link" 600
+               ${lib.optionalString (weather != null) '', Run Com "${weatherStatus}" [] "weather" 600''}
                , Run Date "<fc=#74dfc4>%a %d %b</fc>  <fc=#ffe261>%H:%M</fc>" "date" 100
                ]
            , sepChar = "%"
            , alignSep = "}{"
-           , template = " %XMonadLog% }{ %llm%   %link%   %gpu%   %cpu%   %memory%   %date% "
+           , template = " %XMonadLog% }{ ${lib.concatStringsSep sep rightSections} "
            }
   '';
 in
