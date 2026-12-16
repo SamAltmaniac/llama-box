@@ -40,6 +40,8 @@ modules/tutor/          Open WebUI "Learning Buddy" for a child, with local spee
 modules/maths/          "Maths Time": a maths game next to the tutor, checked by code
 modules/journal/        "My Diary" next to the tutor, and the `diary` command
 modules/agents.nix      coding-agent CLIs from numtide/llm-agents.nix
+hosts/kidbook/           a child's laptop (2012 Retina MacBook Pro) for the voice tutor
+modules/kid-desktop/     its XMonad + clickable dock + locked Firefox; see docs/kidbook.md
 ```
 
 ## 0. BIOS / UEFI
