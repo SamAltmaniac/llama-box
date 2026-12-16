@@ -491,6 +491,38 @@ tailscale serve status        # :4443 lists /clock
 curl -s 'http://127.0.0.1:8095/speak?text=half%20past%20three' -o /tmp/t.mp3; and mpv /tmp/t.mp3
 ```
 
+## Letters & Sounds (writing letters and starting to read)
+
+A web app next to the tutor, at `https://llama.<tailnet>.ts.net:4443/letters/` (same address, tailnet-only). It talks in the tutor's voice, and she answers with the pen or by tapping, so she doesn't need to read to use it. Four activities:
+
+- **✏️ Write:** she hears a letter's sound ("sss, like at the start of sun"), watches a pencil write it while the voice says how ("Start at the top. Curl round one way, then the other way"), then traces it three times with the Wacom pen (or mouse): first on a grey track with arrows, then on a faint one, then on the lines alone. Each go is a star. Two- and three-letter sounds (sh, ck, igh) are written letter by letter.
+- **👂 Sounds:** hear a sound and tap its letter, or see a picture and pick the sound it starts with.
+- **🧩 Build:** see a picture and hear a word, then tap letter tiles in order to build it (n-a-p, nap!). A wrong tile says its own sound and which sound is needed.
+- **📖 Read:** a word with a sound button under each sound (a dot under one letter, a line under sh or ee); she taps them to sound it out, then picks its picture. Every third question is "find the word you hear", including tricky words such as *the*, *was* and *you* that can't be sounded out yet.
+
+The order is the usual synthetic-phonics one: s a t p, then i n m d, g o c k, ck e u r, h b f l ff ll ss, j v w x, y z zz qu, ch sh th ng, ai ee igh oa oo, ar or. All letters are lower case, as schools start. The games only use sounds she has met (written on the Write page, or marked as known on the grown-ups page), and favour the ones she gets wrong.
+
+**The model is not used here.** The letters' shapes, the word lists and the pictures are fixed in `web/data.js`, and `web/trace.js` checks her writing: where she started, which way she went, and that she went all the way round, with plenty of leeway for a five-year-old. If she misses three times the pencil shows that stroke again; after five tries it is counted anyway and she moves on. `node modules/letters/test_letters.js` checks that every word is spelled by its sounds, every letter can be written, and the checker accepts wobbly traces but not backwards ones, half ones or scribbles.
+
+**Letter sounds.** A voice asked to say "s" says "ess", and a lone sound spelled in phonemes often comes out wrong. So each sound is cut out of a short word that Kokoro says slowly: the "sss" from the start of *sun*, the "t" from the end of *at* (so it keeps its puff and has no "uh" after it). `kokoro-server.py` does the cutting from Kokoro's own timing of each phoneme (`/v1/audio/sound`). These have **not been heard yet**: listen to them once on the grown-ups page (**▶ Play all sounds in order**). Any that sound wrong can be recorded in your own voice there (🎙️ Record, say just the sound, it stops by itself after 4 seconds). The recording is trimmed, saved on llama and used from then on; **↩︎ Kokoro** goes back.
+
+**Grown-ups page:** hold the 🔒 in the corner of the home screen for two seconds, then answer the times-table question. It has the sets she already knows from school (so the games can use them straight away), what she did each day, words she finds hard, and the sounds.
+
+Her progress is kept on llama in `/var/lib/letters/progress.json` (and in her browser). Recordings are in `/var/lib/letters/recordings/`. Settings are optional, in `settings.nix`:
+```nix
+letters = {
+  enable = true;   # on whenever the tutor is
+  startSet = 1;    # the set the games start from (1-10)
+};
+```
+
+**Check it:**
+```fish
+systemctl status letters letters-tailscale
+tailscale serve status        # :4443 lists /letters
+curl -s http://127.0.0.1:8096/sound/s -o /tmp/s.mp3; and mpv /tmp/s.mp3
+```
+
 ## Desktop (local display on the 5070)
 
 XMonad with Xmobar, Rofi, Ghostty and Firefox, in the [LaserWave](https://github.com/Jaredk3nt/laserwave) colour scheme with Iosevka Nerd Font. It also installs Zathura (MuPDF PDF backend, LaserWave colours, the default PDF viewer), Emacs, Neovim, Zed (command `zeditor`), the Yazi file manager (run `y` in fish; it leaves you in the directory you quit in), and fish as your login shell. Everything lives in `modules/desktop/`:

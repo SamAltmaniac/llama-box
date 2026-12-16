@@ -1,6 +1,8 @@
 """Kokoro text-to-speech behind a tiny OpenAI-compatible API, for Open WebUI.
 
   POST /v1/audio/speech   {"input": "...", "voice": "af_heart", "speed": 1.0}  -> audio/mpeg
+  POST /v1/audio/sound    {"phonemes": "sˈʌn", "start": 0, "end": 1, ...}  -> audio/mpeg
+                          one speech sound cut out of a word (modules/letters)
   GET  /v1/audio/voices   voice list for Open WebUI's settings
   GET  /health
 
@@ -71,6 +73,49 @@ def synthesize(text, voice, speed):
     return buf.getvalue()
 
 
+def synthesize_sound(ps, start, end, voice, speed):
+    """One speech sound, such as the "sss" of sun, for phonics.
+
+    Text-to-speech says letters by their names, and a bare sound written
+    in phonemes comes out unreliably, so the sound is said inside a short
+    word (`ps`, Kokoro phonemes) and cut out of it at the boundaries of
+    phonemes start..end-1, using the durations Kokoro predicted for each
+    phoneme. A word said slowly gives a longer "mmm" or "sss"; a sound at
+    the end of its word (the t of "at") keeps its release.
+    """
+    if not ps or any(c not in model.vocab for c in ps):
+        raise ValueError("phonemes must be Kokoro phonemes")
+    if not 0 <= start < end <= len(ps):
+        raise ValueError("bad start/end")
+    pipeline = pipeline_for(voice)
+    with lock, torch.inference_mode():
+        pack = pipeline.load_voice(voice).to(model.device)
+        out = model(ps, pack[len(ps) - 1], speed, return_output=True)
+    audio = out.audio.numpy()
+    dur = out.pred_dur.numpy()  # one per token: a pad, each phoneme, a pad
+    hop = 600  # samples per duration frame at 24 kHz
+    edges = np.concatenate([[0], np.cumsum(dur)]) * hop
+    a = int(edges[start + 1])
+    b = len(audio) if end == len(ps) else int(edges[end + 1])
+    if start == 0:
+        a = max(0, a - hop // 2)  # the onset of a first sound starts early
+    seg = audio[min(a, len(audio)):min(b, len(audio))].astype(np.float32)
+    if len(seg) == 0:
+        raise ValueError("empty sound")
+    fade = min(len(seg) // 4, SAMPLE_RATE // 100)  # 10 ms, no clicks
+    if fade:
+        ramp = np.linspace(0, 1, fade, dtype=np.float32)
+        seg[:fade] *= ramp
+        seg[-fade:] *= ramp[::-1]
+    peak = float(np.abs(seg).max())
+    if peak > 0:
+        seg *= 0.85 / peak
+    pad = np.zeros(SAMPLE_RATE // 10, dtype=np.float32)
+    buf = io.BytesIO()
+    sf.write(buf, np.concatenate([pad, seg, pad]), SAMPLE_RATE, format="MP3")
+    return buf.getvalue()
+
+
 class Handler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
 
@@ -99,6 +144,22 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         path = self.path.split("?")[0].rstrip("/")
+        if path in ("/v1/audio/sound", "/audio/sound"):
+            try:
+                req = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))) or b"{}")
+                voice = req.get("voice") or DEFAULT_VOICE
+                if voice not in VOICES:
+                    voice = DEFAULT_VOICE
+                speed = min(2.0, max(0.3, float(req.get("speed") or DEFAULT_SPEED)))
+                audio = synthesize_sound(str(req.get("phonemes", "")), int(req.get("start", 0)),
+                                         int(req.get("end", 1)), voice, speed)
+                self.reply(200, audio, "audio/mpeg")
+            except ValueError as e:
+                self.reply(400, {"error": str(e)})
+            except Exception as e:
+                log.exception("sound failed")
+                self.reply(500, {"error": str(e)})
+            return
         if path not in ("/v1/audio/speech", "/audio/speech"):
             self.reply(404, {"error": "not found"})
             return
