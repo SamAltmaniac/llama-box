@@ -143,9 +143,10 @@
     # Name shown in the browser tab and model picker.
     presetName = "Learning Buddy";
 
-    # Kokoro voice: af_heart (US, the most natural), af_bella, af_nicole,
-    # bf_emma / bf_isabella (UK), am_michael, bm_george. Speed 1.0 = normal.
-    voice = "af_heart";
+    # Kokoro voice. bf_emma: British (RP) female, the clearest UK voice;
+    # also bf_isabella, bf_alice, bf_lily (UK), af_heart (US, the most
+    # natural overall), am_michael, bm_george. Speed 1.0 = normal.
+    voice = "bf_emma";
     speed = 0.9;
 
     # Lower = fewer creative guesses about facts (0.3 suits a tutor).
