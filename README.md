@@ -462,6 +462,35 @@ Her diary chats are also kept in Open WebUI like her tutor chats (**Admin Panel*
 
 The diary is an Open WebUI pipe (`modules/journal/diary.py`), installed before every start by `modules/journal/sync-journal.py`, like Story Time. After the first switch, `sudo systemctl restart open-webui` pins it in her sidebar (it's done for every non-admin account).
 
+## Clock & Calendar (lessons for the tutor's user)
+
+A web app next to the tutor, at `https://llama.<tailnet>.ts.net:4443/clock/` (same address, tailnet-only). It talks in the tutor's Kokoro voice, and she answers by tapping, so it suits a child who can't read yet.
+
+- **Clock:** a live analog clock (short red hour hand, long blue minute hand). Tap it to hear the time ("It's twenty past four in the afternoon").
+- **Calendar:** today's page (day, date, month, season) and this month's grid. Tap any day to hear its date and how many sleeps away it is. Special days show a countdown.
+- **Clock games:** Meet the clock, O'clock, Half past, Quarter past and quarter to, Counting by fives.
+- **Calendar games:** Days of the week, Reading the calendar, Months and seasons, Counting sleeps.
+
+Each game has **Learn** (spoken slides with moving hands and highlighted days) and **Play** (five questions, a star for each right answer). She either picks the answer or sets the clock's hands herself. A first miss gets a hint aimed at that mistake (for example "For half past, the long blue hand points down to 6"). A second miss shows and explains the answer.
+
+**The model is not used here.** `web/app.js` picks each time and date, draws it, words it and checks her answer, so it can't misread a clock face or miscount days. `clock-server.py` serves the page and turns those fixed sentences into speech with Kokoro, caching each sentence in `/var/lib/clock-calendar/speech`. If Kokoro is down the text still shows, and the browser's own voice is tried instead.
+
+Settings are in `settings.nix` → `clockCalendar` (hemisphere for seasons, first day of the week, special days). Stars are kept in her browser.
+
+**Birthdays** stay out of this public repo. Put them on llama:
+```fish
+sudo mkdir -p /var/lib/clock-calendar
+echo '[{"month": 3, "day": 14, "name": "Your birthday", "emoji": "🎂"}]' | sudo tee /var/lib/clock-calendar/events.json
+```
+The file is read on every page load, so no restart is needed.
+
+**Check it:**
+```fish
+systemctl status clock-calendar
+tailscale serve status        # :4443 lists /clock
+curl -s 'http://127.0.0.1:8095/speak?text=half%20past%20three' -o /tmp/t.mp3; and mpv /tmp/t.mp3
+```
+
 ## Desktop (local display on the 5070)
 
 XMonad with Xmobar, Rofi, Ghostty and Firefox, in the [LaserWave](https://github.com/Jaredk3nt/laserwave) colour scheme with Iosevka Nerd Font. It also installs Zathura (MuPDF PDF backend, LaserWave colours, the default PDF viewer), Emacs, Neovim, Zed (command `zeditor`), the Yazi file manager (run `y` in fish; it leaves you in the directory you quit in), and fish as your login shell. Everything lives in `modules/desktop/`:

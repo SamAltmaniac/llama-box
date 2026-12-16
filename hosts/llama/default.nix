@@ -16,6 +16,7 @@ in
     ../../modules/stories
     ../../modules/maths
     ../../modules/journal
+    ../../modules/clock-calendar
     ../../modules/agents.nix
   ];
 
