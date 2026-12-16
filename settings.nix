@@ -148,6 +148,14 @@
     voice = "af_heart";
     speed = 0.9;
 
+    # Lower = fewer creative guesses about facts (0.3 suits a tutor).
+    temperature = 0.3;
+
+    # true = the model reasons privately before answering: more accurate,
+    # but she waits a few seconds longer before it starts talking. Only the
+    # answer is read aloud. Ignored by models without a thinking mode.
+    thinking = true;
+
     # Whisper model for her speech, on the CPU: "base.en" is faster,
     # "small.en" understands young children better.
     whisperModel = "small.en";

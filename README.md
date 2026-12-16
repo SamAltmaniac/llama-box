@@ -264,7 +264,7 @@ Open WebUI in front of llama-server, set up for a five-year-old: one locked mode
 
 **URL:** `https://llama.<tailnet>.ts.net:4443`, on your own Tailscale devices only. Browsers only allow the microphone over HTTPS, so there's no plain LAN address. Port 4443 is one Funnel can't publish, so it can't be made public by mistake.
 
-Settings are in `settings.nix` → `tutor` (port, voice, speed, Whisper model, starter questions). The prompt is `modules/tutor/system-prompt.txt`. **Her name is not in this repo.** The prompt uses `{{USER_NAME}}`, which Open WebUI fills in from the name on her account.
+Settings are in `settings.nix` → `tutor` (port, voice, speed, temperature, thinking on/off, Whisper model, starter questions). The prompt is `modules/tutor/system-prompt.txt`. **Her name is not in this repo.** The prompt uses `{{USER_NAME}}`, which Open WebUI fills in from the name on her account.
 
 ### First-time setup
 

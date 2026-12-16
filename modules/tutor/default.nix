@@ -38,10 +38,11 @@ let
     baseModel = llm.model; # llama-server runs with --alias <model name>
     description = "Answers questions with examples, and asks what to find out next.";
     voice = t.voice;
-    # No hidden "thinking" before answering: faster, and nothing odd read aloud.
+    # settings.tutor.thinking: reason before answering (slower, more
+    # accurate); only the answer is shown as text and read aloud.
     params = {
-      temperature = 0.6;
-      custom_params.chat_template_kwargs = { enable_thinking = false; };
+      temperature = t.temperature;
+      custom_params.chat_template_kwargs = { enable_thinking = t.thinking; };
     };
     suggestions = t.suggestions;
   };
