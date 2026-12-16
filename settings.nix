@@ -303,6 +303,25 @@
     ];
   };
 
+  # Show and Tell (modules/show-and-tell, README "Show and Tell"): she draws
+  # in Sketch on her laptop, presses its speech bubble, and tells the tutor
+  # about her picture out loud. The picture and her words go on that day's
+  # page of her diary (`diary show` lists them). Needs journal.enable and
+  # the laptop link in stories.laptop. The tutor can't see the picture: it
+  # only knows the crayon colours (counted by code) and what she tells it.
+  showTell = {
+    enable = true;
+
+    # Name shown in the tutor's sidebar and model picker.
+    name = "Show and Tell";
+
+    # Starter buttons on the empty Show and Tell screen.
+    suggestions = [
+      "Look at my picture!"
+      "Show a different picture"
+    ];
+  };
+
   # Clock & Calendar for her (modules/clock-calendar): a live analog clock,
   # today's calendar page, and lessons with games for reading both, spoken
   # in the tutor's voice. The lessons' answers are worked out and checked by

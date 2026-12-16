@@ -178,6 +178,12 @@ rubs out. There is nothing to save or name: each page is written by itself to
 `~/Pictures/Sketchbook/page-<date>_<time>.png` a few seconds after each line,
 and when the page is turned or the app closes. It opens at her newest page.
 
+The **speech bubble with a star** is Show and Tell: it saves the page and
+opens the tutor's Show and Tell mode, where she tells the tutor about her
+picture and it goes in her diary on llama (README, "Show and Tell"). The
+picture travels through `kid-remote`, which can read this folder but not
+change it. `showAndTell = false;` in `settings.nix` hides the button.
+
 Why not just Tux Paint? Tux Paint is a busy toy box (stamps, magic tools,
 sounds), draws one fixed width whatever the pen pressure, and saving and
 opening go through its own picture chooser. Sketch is the plain pencil and

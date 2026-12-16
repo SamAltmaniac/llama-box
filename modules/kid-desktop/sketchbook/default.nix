@@ -9,10 +9,16 @@
 # rubber end rubs out, and every page saves itself to
 # ~/Pictures/Sketchbook/page-<date>.png with nothing to name or manage.
 # The app is ./sketchbook.py (Python, GTK 3, cairo; no OpenGL needed).
+#
+# Its show-and-tell button opens the tutor's Show and Tell mode
+# (modules/show-and-tell on llama), which fetches the page through
+# modules/kid-remote. Off with `showAndTell = false;` in hosts/kidbook/settings.nix.
 { config, lib, pkgs, settings, ... }:
 let
   tablet = settings.tablet or { };
   touch = tablet.touch or false;
+
+  showUrl = "${lib.removeSuffix "/" settings.tutorUrl}/?model=showtell";
 
   sketchbook = pkgs.stdenvNoCC.mkDerivation {
     pname = "kid-sketchbook";
@@ -27,6 +33,9 @@ let
     installPhase = ''
       install -Dm755 $src $out/bin/sketchbook
       patchShebangs $out/bin/sketchbook
+    '';
+    preFixup = lib.optionalString (settings.showAndTell or true) ''
+      gappsWrapperArgs+=(--set SKETCHBOOK_SHOW_URL ${lib.escapeShellArg showUrl})
     '';
     meta.mainProgram = "sketchbook";
   };

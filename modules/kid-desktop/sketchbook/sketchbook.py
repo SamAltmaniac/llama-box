@@ -9,17 +9,28 @@ itself as a PNG in ~/Pictures/Sketchbook (or $SKETCHBOOK_DIR), a few seconds
 after each line and whenever the page is turned or the app is closed.
 
 Buttons, left to right:
-  8 colours | small, medium, big pen | rubber | undo | ◀ page n/N ▶ | new page
+  8 colours | small, medium, big pen | rubber | undo |
+  show and tell | ◀ page n/N ▶ | new page
+
+"Show and tell" (a speech bubble with a star) saves the page, notes which
+page it is in .show-and-tell next to the pages, and opens the tutor's Show and
+Tell mode ($SKETCHBOOK_SHOW_URL) in the kiosk browser. There the tutor fetches
+this page from the laptop (modules/kid-remote), she tells it about her
+picture, and the picture and her words go in her diary. Without
+$SKETCHBOOK_SHOW_URL the button isn't shown.
 
 The book opens at the newest page. "New page" starts a blank one after the
 last page; a blank page is only saved once something is drawn on it.
 """
 
 import datetime
+import json
 import math
 import os
 import signal
+import subprocess
 import sys
+import time
 
 import cairo
 import gi
@@ -57,6 +68,8 @@ RUBBER_SCALE = 2.5  # the rubber is wider than the pen
 MIN_PRESSURE_SHARE = 0.25  # a feather-light touch still draws a quarter width
 UNDO_STEPS = 30
 SAVE_DELAY_S = 3
+SHOW_URL = os.environ.get("SKETCHBOOK_SHOW_URL", "")
+SHOW_MARK = ".show-and-tell"  # read by modules/kid-remote
 
 LASERWAVE_BG = "#27212e"
 
@@ -299,6 +312,27 @@ class Sketchbook(Gtk.Window):
                 cr.close_path()
                 cr.set_source_rgb(*hex_rgb("#ffe261"))
                 cr.fill()
+            elif kind == "show":
+                # A speech bubble with a star in it: "tell about this picture".
+                cr.move_to(-16, -9)
+                cr.curve_to(-16, -17, -10, -17, 0, -17)
+                cr.curve_to(10, -17, 16, -17, 16, -9)
+                cr.line_to(16, 4)
+                cr.curve_to(16, 10, 12, 11, 6, 11)
+                cr.line_to(-2, 11)
+                cr.line_to(-11, 18)
+                cr.line_to(-9, 11)
+                cr.curve_to(-14, 11, -16, 9, -16, 4)
+                cr.close_path()
+                cr.set_source_rgb(1, 1, 1)
+                cr.fill()
+                cr.set_source_rgb(*hex_rgb("#ffb300"))
+                for i in range(10):
+                    a = -math.pi / 2 + i * math.pi / 5
+                    r = 9 if i % 2 == 0 else 3.8
+                    (cr.move_to if i == 0 else cr.line_to)(r * math.cos(a), -3 + r * math.sin(a))
+                cr.close_path()
+                cr.fill()
             elif kind == "new":
                 cr.move_to(-12, -16)
                 cr.line_to(5, -16)
@@ -351,6 +385,11 @@ class Sketchbook(Gtk.Window):
         bar.pack_end(self.page_label, False, False, 0)
         self.prev_button = self._button(self._icon("prev"), self.turn, -1)
         bar.pack_end(self.prev_button, False, False, 0)
+        self.show_button = None
+        if SHOW_URL:
+            bar.pack_end(self._gap(), False, False, 0)
+            self.show_button = self._button(self._icon("show"), self.show_and_tell)
+            bar.pack_end(self.show_button, False, False, 0)
         self._show_picks()
         return bar
 
@@ -378,6 +417,8 @@ class Sketchbook(Gtk.Window):
         self.next_button.set_sensitive(here < n)
         self.new_button.set_sensitive(not (self.page and self.page.blank))
         self.undo_button.set_sensitive(bool(self.page and self.page.undo))
+        if self.show_button:
+            self.show_button.set_sensitive(bool(self.page and not self.page.blank))
 
     # -------------------------------------------------------------- picks
     def pick_colour(self, rgb):
@@ -462,6 +503,30 @@ class Sketchbook(Gtk.Window):
         self._save_now()
         self.index = len(self.files)
         self._open(None)
+
+    def show_and_tell(self):
+        """Save this page, mark it, and open the tutor's Show and Tell."""
+        if not self.page or self.page.blank:
+            return
+        if not self.page.path:
+            self.page.dirty = True  # drawn but not yet saved: save it now
+        self._save_now()
+        if not self.page.path or self.page.dirty:
+            return  # couldn't save (message on stderr)
+        mark = os.path.join(self.dir, SHOW_MARK)
+        try:
+            with open(mark + ".tmp", "w") as f:
+                json.dump({"page": os.path.basename(self.page.path), "at": time.time()}, f)
+            os.replace(mark + ".tmp", mark)
+        except OSError as e:
+            print(f"sketchbook: can't write {mark}: {e}", file=sys.stderr)
+            return
+        try:
+            # The kiosk Firefox: loads it in her one browser window.
+            subprocess.Popen(["firefox", "--kiosk", SHOW_URL], start_new_session=True,
+                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        except OSError as e:
+            print(f"sketchbook: can't open the tutor: {e}", file=sys.stderr)
 
     def do_undo(self):
         if self.page:
