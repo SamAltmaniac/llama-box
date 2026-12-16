@@ -13,6 +13,7 @@ in
     ../../modules/monitoring
     ../../modules/model-storage.nix
     ../../modules/tutor
+    ../../modules/stories
     ../../modules/agents.nix
   ];
 

@@ -2,6 +2,7 @@
 #   llama-server (API + chat UI)  https://<host>.<tailnet>.ts.net        (port 443)
 #   Grafana dashboard             https://<host>.<tailnet>.ts.net:8443
 #   Tutor (Open WebUI)            https://<host>.<tailnet>.ts.net:<tutor.httpsPort>
+#   Story Time pictures           the same, under /stories/ (modules/stories)
 # llama-server and Grafana are each "funnel" (public internet), "tailnet"
 # (your Tailscale devices only) or null, via settings.remote.expose /
 # settings.remote.dashboard. The tutor is always tailnet-only.
@@ -22,6 +23,7 @@ let
   '';
 
   tutor = settings.tutor or { enable = false; };
+  stories = settings.stories or { enable = false; };
 
   anything = r.expose != null || r.dashboard != null || tutor.enable;
 
@@ -47,6 +49,12 @@ let
     ${lib.optionalString (r.dashboard != null) (publish r.dashboard 8443 "3000")}
     ${lib.optionalString tutor.enable
       (publish "tailnet" tutor.httpsPort (toString config.services.open-webui.port))}
+    ${lib.optionalString (tutor.enable && stories.enable) ''
+      # Story Time's pictures (approved books only), on the tutor's address.
+      echo "Publishing /var/lib/storybook/public at :${toString tutor.httpsPort}/stories (tailnet)"
+      timeout 60 ${ts} serve --bg --yes --https=${toString tutor.httpsPort} \
+        --set-path /stories /var/lib/storybook/public </dev/null || rc=1
+    ''}
 
     ${ts} serve status
     exit $rc
