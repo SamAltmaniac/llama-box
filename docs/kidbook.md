@@ -9,7 +9,8 @@ llama (Open WebUI, served tailnet-only over HTTPS).
 |---|---|
 | `hosts/kidbook/settings.nix` | everything you edit: disk, tutor URL, accounts, browser lock, max volume, Wi-Fi driver |
 | `hosts/kidbook/default.nix` | accounts, Wi-Fi, Tailscale, SSH, power key |
-| `hosts/kidbook/hardware.nix` | MacBookPro10,1/10,2: Wi-Fi, mic quirk, GPU, fan, trackpad |
+| `hosts/kidbook/hardware.nix` | MacBookPro10,1/10,2: Wi-Fi, mic quirk, fan, trackpad |
+| `hosts/kidbook/intel-gpu.nix` | Intel graphics only: NVIDIA blacklisted, firmware set to boot on Intel |
 | `hosts/kidbook/installer.nix` | an installer USB whose Wi-Fi works on the Mac |
 | `modules/kid-desktop/` | XMonad, the dock, Firefox lock-down, apps |
 
@@ -126,32 +127,33 @@ pw-play /tmp/mic.wav
 If it's silent, `wpctl status` should list an "Internal Mic" source. If not,
 the `model=mbp101` quirk in `hardware.nix` is the place to look.
 
-### Optional: run on the Intel GPU (15-inch only)
+### Graphics: Intel only
 
-The 15-inch has an NVIDIA GT 650M as well as Intel graphics. Apple's firmware
-gives the screen to whichever GPU was last chosen, often the NVIDIA one. The
-config works on either GPU, using the generic modesetting driver. On Intel the
-laptop runs cooler and the battery lasts longer, and the `dgpu-off` service
-switches the NVIDIA chip off. Check:
-
-```fish
-sudo cat /sys/kernel/debug/vgaswitcheroo/switch
-```
-
-`IGD:+` means Intel is already in charge. If you see `DIS:+`, set the firmware's
-GPU preference (the same EFI variable the `gpu-switch` tool writes) and reboot:
+The 15-inch's NVIDIA GT 650M is the faulty part, so it is never used. The
+nouveau and nvidia drivers are blacklisted on the installer and on the
+installed system. Apple's firmware is also told to boot on the Intel GPU: the
+`intel-gpu-pref` unit writes the `gpu-power-prefs` EFI variable (the one that
+macOS `nvram` and the gpu-switch tool use) whenever it is missing or wrong. The
+installer USB already does this when it boots, so the installed system comes
+up on Intel the first time. Check it with:
 
 ```fish
-set v /sys/firmware/efi/efivars/gpu-power-prefs-fa4ce28d-b62f-4c99-9cc3-6815686e30f9
-test -e $v; and sudo chattr -i $v
-printf '\x07\x00\x00\x00\x01\x00\x00\x00' | sudo tee $v >/dev/null
-sudo reboot
+systemctl status intel-gpu-pref     # "firmware already boots on the Intel GPU"
 ```
 
-After the reboot, `systemctl status dgpu-off` says "NVIDIA powered off". This
-hasn't been tried on this Mac. If the screen stays black, power on holding
-**Cmd+Option+P+R** until the second chime: that resets NVRAM and the firmware
-goes back to its default GPU.
+An NVRAM reset (Cmd+Option+P+R) clears the variable. The next boot can then
+show a black screen while the unit writes it back. **Just restart once.**
+
+If the installer's screen is garbled before it gets that far, the firmware
+itself is still using the faulty chip. In that case set the variable from
+macOS or from macOS Recovery (Cmd+R → Utilities → Terminal) before installing:
+
+```sh
+nvram fa4ce28d-b62f-4c99-9cc3-6815686e30f9:gpu-power-prefs=%01%00%00%00
+```
+
+(Run it with `sudo` in normal macOS.) The installer runs on the firmware's
+framebuffer with no GPU driver loaded, so its console works on either chip.
 
 ## Updating it (from llama)
 
