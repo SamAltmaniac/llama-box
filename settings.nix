@@ -128,6 +128,48 @@
     extraArgs = [ ];
   };
 
+  # Learning buddy for a child (modules/tutor, README "Tutor"): Open WebUI
+  # with a locked tutor preset that answers out loud and listens, all on
+  # this box. Her name is NOT set here (this repo is public): the prompt uses
+  # the name on her Open WebUI account.
+  tutor = {
+    enable = true;
+
+    # HTTPS port on https://<hostName>.<tailnet>.ts.net, your Tailscale
+    # devices only (browsers only allow the microphone over HTTPS). Not 443,
+    # 8443 or 10000: those are the ports Funnel can make public.
+    httpsPort = 4443;
+
+    # Name shown in the browser tab and model picker.
+    presetName = "Learning Buddy";
+
+    # Kokoro voice. bf_emma: British (RP) female, the clearest UK voice;
+    # also bf_isabella, bf_alice, bf_lily (UK), af_heart (US, the most
+    # natural overall), am_michael, bm_george. Speed 1.0 = normal.
+    voice = "bf_emma";
+    speed = 0.9;
+
+    # Lower = fewer creative guesses about facts (0.3 suits a tutor).
+    temperature = 0.3;
+
+    # true = the model reasons privately before answering: more accurate,
+    # but she waits a few seconds longer before it starts talking. Only the
+    # answer is read aloud. Ignored by models without a thinking mode.
+    thinking = true;
+
+    # Whisper model for her speech, on the CPU: "base.en" is faster,
+    # "small.en" understands young children better.
+    whisperModel = "small.en";
+
+    # Starter buttons on the empty chat screen.
+    suggestions = [
+      "Why is the sky blue?"
+      "How do caterpillars turn into butterflies?"
+      "Can you teach me a counting game?"
+      "Where do rainbows come from?"
+    ];
+  };
+
   # Coding-agent CLIs from numtide's llm-agents.nix, by package name as listed
   # at https://numtide.github.io/llm-agents.nix/ . Add a name, rebuild.
   #   goose-cli  Block's goose agent (command: goose)

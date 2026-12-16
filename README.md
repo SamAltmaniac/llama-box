@@ -36,6 +36,7 @@ modules/desktop/        XMonad, Xmobar, Rofi, Ghostty, Firefox (LaserWave, Iosev
 modules/remote-access.nix  Tailscale + Funnel/serve for llama-server and Grafana
 modules/monitoring/     Prometheus, GPU/node exporters, Grafana + dashboard
 modules/model-storage.nix  optional RAID 0 SATA SSD array for /opt/models
+modules/tutor/          Open WebUI "Learning Buddy" for a child, with local speech
 modules/agents.nix      coding-agent CLIs from numtide/llm-agents.nix
 ```
 
@@ -249,6 +250,61 @@ You can change it in Grafana afterwards. It's only used to create the account on
 - The dashboard is generated from `modules/monitoring/dashboard.nix` and provisioned read-only. Change it in the repo, or use *Save as* in Grafana for your own copy.
 
 The Prometheus scrape and Grafana ports are LAN/localhost only. Only Grafana's login page is reachable remotely.
+
+## Tutor (a learning buddy for a child)
+
+Open WebUI in front of llama-server, set up for a five-year-old: one locked model, the **Learning Buddy**, that answers with examples, ends every answer with three things to find out next, and keeps to child-appropriate topics. She can talk to it and it talks back. Speech never leaves the box:
+
+| | What | Where it runs |
+|---|---|---|
+| Chat | Open WebUI, `127.0.0.1:8090` | CPU, ~1 GB RAM |
+| Her voice → text | Whisper `small.en` (faster-whisper, inside Open WebUI) | CPU |
+| Answers → voice | Kokoro 82M, `127.0.0.1:8880` | CPU |
+| Thinking | llama-server, the current `llm.model` | the GPUs, as usual |
+
+**URL:** `https://llama.<tailnet>.ts.net:4443`, on your own Tailscale devices only. Browsers only allow the microphone over HTTPS, so there's no plain LAN address. Port 4443 is one Funnel can't publish, so it can't be made public by mistake.
+
+Settings are in `settings.nix` → `tutor` (port, voice, speed, temperature, thinking on/off, Whisper model, starter questions). The prompt is `modules/tutor/system-prompt.txt`. **Her name is not in this repo.** The prompt uses `{{USER_NAME}}`, which Open WebUI fills in from the name on her account.
+
+### First-time setup
+
+1. Rebuild. The first build compiles Open WebUI from source, because its licence keeps it out of the NixOS binary cache, so it takes a while.
+2. Kokoro downloads its model (~330 MB) on first start. Wait for `listening`:
+   ```fish
+   journalctl -fu kokoro-tts
+   ```
+3. Publish it on the tailnet and check that `:4443` is listed:
+   ```fish
+   sudo systemctl restart llama-tailscale-expose
+   tailscale serve status
+   ```
+4. On your own device, open `https://llama.<tailnet>.ts.net:4443` and **sign up**. The first account becomes the admin, and sign-up closes after it.
+5. Create her account: profile picture (bottom left) → **Admin Panel** → **Users** → **Add User**. Put her first name as the name, since the tutor calls her by it. Any made-up email works as her login (e.g. `name@home.lan`). Set the role to **user**.
+6. Apply the tutor to both accounts:
+   ```fish
+   sudo systemctl restart open-webui
+   journalctl -u open-webui -b | grep tutor-sync   # "updated model 'tutor'", "read-aloud on ... for <her name>"
+   ```
+7. On her computer: sign in to Tailscale with your account, open the URL, sign in as her and allow the microphone.
+
+Run step 6 again whenever you add another child's account.
+
+### Using it
+
+- **Microphone button:** she says a question, it's typed for her, and she presses send.
+- **Waveform button (voice mode):** a hands-free conversation. She talks and it answers out loud, back and forth.
+- Answers are read aloud automatically on her account. The speaker button under an answer replays it.
+
+### What's locked
+
+- Her account sees only the Learning Buddy. llama-server's own model is hidden from the picker and carries the same prompt, so even a `?models=` link gets the tutor.
+- She can't see or change the prompt or parameters. She can't upload files, search the web, make images, run code, use temporary (unsaved) chats, or delete chats.
+- You can read her chats: **Admin Panel** → **Users** → the **Chats** button on her row.
+- Open WebUI's settings come from `modules/tutor/default.nix` on every start (`ENABLE_PERSISTENT_CONFIG=False`). Changes made in its admin panel last until the next restart, so make lasting ones in the repo.
+
+The tutor preset is written into Open WebUI's database before each start by `modules/tutor/sync-preset.py`. It needs an admin account to own it, which is why step 6 comes after signing up. llama-server now runs with `--alias <llm.model>`, so `/v1/models` names the model `qwen4-35b` (or whichever profile you run) instead of a file path. The preset is built on that name and follows `llm.model` when you switch models.
+
+**Limits.** A small local model will sometimes get facts wrong, so sit with her for the first sessions. Whisper and Kokoro share the CPU with any MoE experts llama-server keeps in RAM, so a long spoken answer can slow generation a little. Whisper downloads its model the first time she uses the microphone. `base.en` is faster than `small.en` if that first reply feels slow.
 
 ## Desktop (local display on the 5070)
 

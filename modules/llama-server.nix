@@ -15,6 +15,9 @@ let
     "--model" modelPath
     "--host" "0.0.0.0"
     "--port" (toString llm.port)
+    # Model id in /v1/models = the profile name (e.g. "qwen4-35b"), not the
+    # file path; the tutor preset in Open WebUI is built on this id.
+    "--alias" llm.model
     # No --n-gpu-layers: --fit places layers by free VRAM per card and, if the
     # model is too big, keeps some MoE experts in RAM. It only adjusts what is
     # left unset (a manual tensorSplit or --override-tensor turns it off).
