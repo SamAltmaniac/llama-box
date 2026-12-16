@@ -2,7 +2,7 @@
 # colours, but with
 #   - automatic login, one full-screen app at a time, no stray hotkeys
 #   - a tall clickable dock at the bottom (xmobar): big picture buttons
-#     with words (Tutor, Paint, Games, Sketch), volume and brightness buttons with
+#     with words (Tutor, Stories, Paint, Sketch, Games), volume and brightness buttons with
 #     bars, battery, Wi-Fi and a clock
 #   - Firefox locked to the tutor, with the microphone and autoplay
 #     pre-allowed there so voice chat never shows a permission prompt
@@ -22,6 +22,9 @@ let
   port = builtins.elemAt urlParts 2;
   # Origin for site permissions, e.g. https://llama.tail1234.ts.net:4443
   tutorOrigin = "${scheme}://${host}${if port == null then "" else port}";
+
+  # The tutor's story-time preset (llama-box PR 9).
+  storiesUrl = "${lib.removeSuffix "/" settings.tutorUrl}/?model=storytime";
 
   # LaserWave
   c = {
@@ -43,10 +46,12 @@ let
     raise() { ${pkgs.wmctrl}/bin/wmctrl -x -a "$1"; }
     case "''${1:-}" in
       tutor) raise firefox || exec firefox --kiosk ${lib.escapeShellArg settings.tutorUrl} ;;
+      # Story mode always opens (a new tab in the running Firefox, if any).
+      stories) exec firefox --kiosk ${lib.escapeShellArg storiesUrl} ;;
       paint) raise tuxpaint || exec ${pkgs.tuxpaint}/bin/tuxpaint --fullscreen --native ;;
       games) raise gcompris || exec ${pkgs.gcompris}/bin/gcompris-qt ;;
       sketch) raise sketchbook || exec sketchbook ;;
-      *) echo "usage: kid-open tutor|paint|games|sketch" >&2; exit 2 ;;
+      *) echo "usage: kid-open tutor|stories|paint|sketch|games" >&2; exit 2 ;;
     esac
   '';
 
@@ -160,7 +165,7 @@ let
                ]
            , sepChar = "%"
            , alignSep = "}{"
-           , template = "  ${button "${open} tutor" "🦉" "Tutor" c.pink}   ${button "${open} paint" "🎨" "Paint" c.blue}   ${button "${open} games" "🧩" "Games" c.mint}   ${button "${open} sketch" "✏️" "Sketch" c.purple} }{ ${iconButton "${vol} down" "🔉"}%vol%${iconButton "${vol} up" "🔊"}   ${iconButton "${bri} down" "🔅"}%bright%${iconButton "${bri} up" "🔆"}   %battery%  %wifi%  %date%  "
+           , template = "  ${button "${open} tutor" "🦉" "Tutor" c.pink}   ${button "${open} stories" "📖" "Stories" c.yellow}   ${button "${open} paint" "🎨" "Paint" c.blue}   ${button "${open} sketch" "✏️" "Sketch" c.purple}   ${button "${open} games" "🧩" "Games" c.mint} }{ ${iconButton "${vol} down" "🔉"}%vol%${iconButton "${vol} up" "🔊"}   ${iconButton "${bri} down" "🔅"}%bright%${iconButton "${bri} up" "🔆"}   %battery%  %wifi%  %date%  "
            }
   '';
 in
