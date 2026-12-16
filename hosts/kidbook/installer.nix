@@ -2,7 +2,18 @@
 # flake settings, so kidbook can be installed over Wi-Fi.
 { lib, pkgs, modulesPath, ... }:
 {
-  imports = [ (modulesPath + "/installer/cd-dvd/installation-cd-minimal.nix") ];
+  imports = [
+    (modulesPath + "/installer/cd-dvd/installation-cd-minimal.nix")
+    # Never touch the faulty NVIDIA GPU; also sets the firmware to boot on
+    # Intel, so the installed system comes up on Intel.
+    ./intel-gpu.nix
+  ];
+
+  # The installer may be running on whichever GPU the firmware picked before
+  # intel-gpu-pref fixed that. Stay on the firmware's framebuffer (no i915,
+  # no nouveau), so the console shows either way.
+  boot.blacklistedKernelModules = [ "i915" ];
+  boot.kernelParams = [ "i915.modeset=0" ];
 
   nixpkgs.config.allowUnfree = true;
   hardware.firmware = [ pkgs.b43Firmware_6_30_163_46 ];

@@ -2,13 +2,14 @@
 # colours, but with
 #   - automatic login, one full-screen app at a time, no stray hotkeys
 #   - a tall clickable dock at the bottom (xmobar): big picture buttons
-#     with words (Tutor, Stories, Paint, Sketch, Games), volume and brightness buttons with
-#     bars, battery, Wi-Fi and a clock
+#     with words, one per thing made for her (`dockApps`)
+#   - a slim top bar: the clock (a button to the clock and calendar),
+#     volume and brightness buttons with bars, battery, Wi-Fi
 #   - Firefox locked to the tutor, with the microphone and autoplay
 #     pre-allowed there so voice chat never shows a permission prompt
 #   - Andika, a typeface designed for children learning to read
 #
-# Edit the dock in `dockrc` below, the keys in ./xmonad.hs, and the
+# Add buttons to `dockApps` below, the keys in ./xmonad.hs, and the
 # settings in hosts/kidbook/settings.nix.
 { config, lib, pkgs, settings, ... }:
 let
@@ -23,8 +24,9 @@ let
   # Origin for site permissions, e.g. https://llama.tail1234.ts.net:4443
   tutorOrigin = "${scheme}://${host}${if port == null then "" else port}";
 
-  # The tutor's story-time preset (llama-box PR 9).
-  storiesUrl = "${lib.removeSuffix "/" settings.tutorUrl}/?model=storytime";
+  # A tutor mode (an Open WebUI model id) opened straight from its URL.
+  tutorBase = lib.removeSuffix "/" settings.tutorUrl;
+  tutorMode = model: "${tutorBase}/?model=${model}";
 
   # LaserWave
   c = {
@@ -40,18 +42,40 @@ let
     red = "#ff3e7b";
   };
 
+  # ----------------------------------------------------------- dock apps
+  # Everything made for her gets a button here, in dock order.
+  #   id      `kid-open <id>` (also what the xmonad keys and scripts call)
+  #   emoji   the picture; label  the word under her finger
+  #   colour  the button's underline
+  #   run     shell code that shows the app: `web URL` or `raise CLASS || exec CMD`
+  # Web pages all share ONE kiosk Firefox window: a button loads its page
+  # there (see the open_newwindow pref below), so she never meets tabs.
+  dockApps = [
+    { id = "tutor";   emoji = "🦉"; label = "Tutor";   colour = c.pink;   run = web settings.tutorUrl; }
+    { id = "stories"; emoji = "📖"; label = "Stories"; colour = c.yellow; run = web (tutorMode "storytime"); }
+    { id = "maths";   emoji = "🔢"; label = "Maths";   colour = c.blue;   run = web (tutorMode "maths"); }
+    { id = "diary";   emoji = "📔"; label = "Diary";   colour = c.purple; run = web (tutorMode "journal"); }
+    { id = "paint";   emoji = "🎨"; label = "Paint";   colour = c.mint;
+      run = "raise tuxpaint || exec ${pkgs.tuxpaint}/bin/tuxpaint --fullscreen --native"; }
+    { id = "games";   emoji = "🧩"; label = "Games";   colour = c.pink;
+      run = "raise gcompris || exec ${pkgs.gcompris}/bin/gcompris-qt"; }
+    # Plain pressure-sensitive drawing book for the Wacom pen: ./sketchbook
+    { id = "sketch";  emoji = "✏️"; label = "Sketch";  colour = c.blue;
+      run = "raise sketchbook || exec sketchbook"; }
+  ];
+  # Opened from the clock rather than a dock button.
+  extraOpens = [
+    { id = "clock"; run = web "${tutorOrigin}/clock/"; }
+  ];
+
+  web = url: "exec firefox --kiosk ${lib.escapeShellArg url}";
+
   # ------------------------------------------------------------- commands
-  # Raise the app if it is open, otherwise start it. One per dock button.
   kidOpen = pkgs.writeShellScriptBin "kid-open" ''
     raise() { ${pkgs.wmctrl}/bin/wmctrl -x -a "$1"; }
     case "''${1:-}" in
-      tutor) raise firefox || exec firefox --kiosk ${lib.escapeShellArg settings.tutorUrl} ;;
-      # Story mode always opens (a new tab in the running Firefox, if any).
-      stories) exec firefox --kiosk ${lib.escapeShellArg storiesUrl} ;;
-      paint) raise tuxpaint || exec ${pkgs.tuxpaint}/bin/tuxpaint --fullscreen --native ;;
-      games) raise gcompris || exec ${pkgs.gcompris}/bin/gcompris-qt ;;
-      sketch) raise sketchbook || exec sketchbook ;;
-      *) echo "usage: kid-open tutor|stories|paint|sketch|games" >&2; exit 2 ;;
+    ${lib.concatMapStrings (a: "  ${a.id}) ${a.run} ;;\n") (dockApps ++ extraOpens)}
+      *) echo "usage: kid-open ${lib.concatMapStringsSep "|" (a: a.id) (dockApps ++ extraOpens)}" >&2; exit 2 ;;
     esac
   '';
 
@@ -136,9 +160,12 @@ let
     "<action=`${cmd}` button=1><fn=1>${emoji}</fn></action>";
 
   open = "${kidOpen}/bin/kid-open";
+  dockButtons = lib.concatMapStringsSep "  "
+    (a: button "${open} ${a.id}" a.emoji a.label a.colour) dockApps;
   vol = "${kidVolume}/bin/kid-volume";
   bri = "${kidBrightness}/bin/kid-brightness";
 
+  # Bottom: the dock, app buttons only, centred.
   dockrc = pkgs.writeText "xmobarrc" ''
     Config { font = "Andika Bold 18"
            , additionalFonts = [ "Noto Color Emoji 18" ]
@@ -153,6 +180,29 @@ let
            , hideOnStart = False
            , allDesktops = True
            , persistent = True
+           , commands = [ ]
+           , sepChar = "%"
+           , alignSep = "}{"
+           , template = "}${dockButtons}{"
+           }
+  '';
+
+  # Top: a slim bar with the clock (a button that opens the clock and
+  # calendar), then volume, brightness, battery and Wi-Fi.
+  topbarrc = pkgs.writeText "topbar" ''
+    Config { font = "Andika Bold 14"
+           , additionalFonts = [ "Noto Color Emoji 14" ]
+           , dpi = 192
+           , bgColor = "${c.bg}"
+           , fgColor = "${c.fg}"
+           , position = TopH 100
+           , border = BottomB
+           , borderColor = "${c.bgAlt}"
+           , borderWidth = 2
+           , lowerOnStart = True
+           , hideOnStart = False
+           , allDesktops = True
+           , persistent = True
            , commands =
                [ Run Com "${volStatus}" [] "vol" 5
                , Run Com "${brightStatus}" [] "bright" 10
@@ -161,11 +211,11 @@ let
                              , "-L", "20", "--low", "${c.red}"
                              , "--", "-O", "<fn=1>⚡</fn> ", "-i", "<fn=1>🔌</fn> ", "-o", "<fn=1>🔋</fn> "
                              ] 300
-               , Run Date "<fc=${c.yellow}>%l:%M</fc>" "date" 100
+               , Run Date "%a  <fc=${c.yellow}>%l:%M</fc>" "date" 100
                ]
            , sepChar = "%"
            , alignSep = "}{"
-           , template = "  ${button "${open} tutor" "🦉" "Tutor" c.pink}   ${button "${open} stories" "📖" "Stories" c.yellow}   ${button "${open} paint" "🎨" "Paint" c.blue}   ${button "${open} sketch" "✏️" "Sketch" c.purple}   ${button "${open} games" "🧩" "Games" c.mint} }{ ${iconButton "${vol} down" "🔉"}%vol%${iconButton "${vol} up" "🔊"}   ${iconButton "${bri} down" "🔅"}%bright%${iconButton "${bri} up" "🔆"}   %battery%  %wifi%  %date%  "
+           , template = "  ${button "${open} clock" "🕰️" "%date%" c.yellow} }{ ${iconButton "${vol} down" "🔉"} %vol% ${iconButton "${vol} up" "🔊"}     ${iconButton "${bri} down" "🔅"} %bright% ${iconButton "${bri} up" "🔆"}     %battery%  %wifi%  "
            }
   '';
 in
@@ -272,6 +322,12 @@ in
       ExtensionSettings."*".installation_mode = "blocked";
       OverrideFirstRunPage = "";
       OverridePostUpdatePage = "";
+      # A button's URL replaces the page in the one kiosk window instead of
+      # piling up hidden tabs.
+      Preferences."browser.link.open_newwindow.override.external" = {
+        Value = 1;
+        Status = "locked";
+      };
       UserMessaging = {
         ExtensionRecommendations = false;
         FeatureRecommendations = false;
@@ -313,5 +369,6 @@ in
     "d ${home}/.config 0755 ${kid} users -"
     "d ${home}/.config/xmobar 0755 ${kid} users -"
     "L+ ${home}/.config/xmobar/xmobarrc - - - - ${dockrc}"
+    "L+ ${home}/.config/xmobar/topbar - - - - ${topbarrc}"
   ];
 }

@@ -1,7 +1,8 @@
 -- XMonad for kidbook: llama-box's LaserWave XMonad, made child-proof.
 --
 -- * One app fills the screen at a time; the dock (xmobar, bottom) switches
---   apps by clicking. No workspaces, borders or tiling to get lost in.
+--   apps by clicking; a slim top bar has the clock, volume and brightness.
+--   No workspaces, borders or tiling to get lost in.
 -- * The default XMonad keys and mouse bindings are all replaced: random
 --   key presses do nothing except the volume/brightness keys.
 -- * Grown-ups: hold Super(Cmd)+Ctrl+Alt and press
@@ -17,7 +18,7 @@ import XMonad
 import XMonad.Hooks.EwmhDesktops (ewmh)
 import XMonad.Hooks.ManageDocks (avoidStruts, docks)
 import XMonad.Hooks.ManageHelpers (doCenterFloat, doFullFloat, isDialog)
-import XMonad.Hooks.StatusBar (statusBarProp, withSB)
+import XMonad.Hooks.StatusBar (statusBarProp, statusBarPropTo, withSB)
 import XMonad.Layout.NoBorders (noBorders)
 import XMonad.Util.EZConfig (mkKeymap)
 import XMonad.Util.SpawnOnce (spawnOnce)
@@ -34,7 +35,8 @@ main :: IO ()
 main =
   xmonad
     . ewmh -- lets the dock raise an app that is already open (wmctrl -a)
-    . withSB (statusBarProp "xmobar" (pure def))
+    -- Two xmobars: the dock (bottom) and the slim top bar.
+    . withSB (statusBarProp "xmobar" (pure def) <> statusBarPropTo "_XMONAD_LOG_TOP" "xmobar ~/.config/xmobar/topbar" (pure def))
     . docks
     $ myConfig
 

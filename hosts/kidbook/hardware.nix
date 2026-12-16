@@ -1,6 +1,6 @@
 # Retina MacBook Pro, first generation: MacBookPro10,1 (15", mid 2012,
-# Intel HD 4000 + NVIDIA GT 650M) or MacBookPro10,2 (13", late 2012,
-# Intel only). Ivy Bridge i7, Broadcom BCM4331 Wi-Fi, Cirrus CS4206 audio,
+# Intel HD 4000 + NVIDIA GT 650M, the NVIDIA one faulty and never used) or
+# MacBookPro10,2 (13", late 2012, Intel only). Ivy Bridge i7, Broadcom BCM4331 Wi-Fi, Cirrus CS4206 audio,
 # 2880x1800 (15") or 2560x1600 (13") panel.
 # Filesystems come from disko.nix. If something is missing after install,
 # compare with `nixos-generate-config --no-filesystems --show-hardware-config`.
@@ -9,7 +9,10 @@ let
   wl = settings.wifiDriver == "wl";
 in
 {
-  imports = [ (modulesPath + "/installer/scan/not-detected.nix") ];
+  imports = [
+    (modulesPath + "/installer/scan/not-detected.nix")
+    ./intel-gpu.nix
+  ];
 
   assertions = [{
     assertion = builtins.elem settings.wifiDriver [ "b43" "wl" ];
@@ -48,38 +51,13 @@ in
   '';
 
   # --------------------------------------------------------------- Graphics
-  # No proprietary NVIDIA: the GT 650M (Kepler) is only covered by the
-  # legacy 470 driver. Xorg uses the generic modesetting driver on whichever
-  # GPU the firmware handed the panel to: i915 (Intel) or nouveau (NVIDIA).
-  # docs/kidbook.md shows a one-time EFI variable that makes the firmware
-  # boot on the Intel GPU (cooler, longer battery); then the service below
-  # powers the NVIDIA chip off.
+  # Intel HD 4000 only; the NVIDIA GT 650M is never used (./intel-gpu.nix).
+  # i915 in the initrd gives a sharp boot splash at native resolution.
+  boot.initrd.kernelModules = [ "i915" ];
   services.xserver.videoDrivers = [ "modesetting" ];
   hardware.graphics = {
     enable = true;
     extraPackages = [ pkgs.intel-vaapi-driver ]; # Ivy Bridge video decode
-  };
-
-  systemd.services.dgpu-off = {
-    description = "Power off the NVIDIA GPU when the Intel GPU drives the panel";
-    wantedBy = [ "multi-user.target" ];
-    after = [ "systemd-modules-load.service" "sys-kernel-debug.mount" ];
-    unitConfig.ConditionPathExists = "/sys/kernel/debug/vgaswitcheroo/switch";
-    serviceConfig = {
-      Type = "oneshot";
-      RemainAfterExit = true;
-    };
-    # Lines look like "0:IGD:+:Pwr:0000:00:02.0"; "+" marks the active GPU.
-    script = ''
-      sw=/sys/kernel/debug/vgaswitcheroo/switch
-      if grep -q '^[0-9]*:IGD:+:' "$sw"; then
-        echo OFF > "$sw"
-        echo "Intel GPU active; NVIDIA powered off:"
-      else
-        echo "NVIDIA GPU drives the panel; leaving both on (see docs/kidbook.md):"
-      fi
-      cat "$sw"
-    '';
   };
 
   # ------------------------------------------------------------- Mac bits
