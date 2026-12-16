@@ -43,6 +43,8 @@ VOICES = {
     "am_fenrir": "Fenrir (US, male)",
     "bf_emma": "Emma (UK, female)",
     "bf_isabella": "Isabella (UK, female)",
+    "bf_alice": "Alice (UK, female)",
+    "bf_lily": "Lily (UK, female)",
     "bm_george": "George (UK, male)",
     "bm_fable": "Fable (UK, male)",
 }
