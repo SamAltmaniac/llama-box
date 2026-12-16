@@ -128,7 +128,6 @@
     extraArgs = [ ];
   };
 
-
   # Coding-agent CLIs from numtide's llm-agents.nix, by package name as listed
   # at https://numtide.github.io/llm-agents.nix/ . Add a name, rebuild.
   #   goose-cli  Block's goose agent (command: goose)
@@ -138,7 +137,6 @@
     "crush"
   ];
 
-  
   # SATA SSDs shown as dots in the Xmobar storage widget, in this order.
   # `id` is the start of the drive's name in /dev/disk/by-id after "ata-"
   # (check with: ls /dev/disk/by-id/ | grep -v part), so the order doesn't
