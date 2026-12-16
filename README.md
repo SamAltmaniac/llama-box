@@ -491,6 +491,29 @@ tailscale serve status        # :4443 lists /clock
 curl -s 'http://127.0.0.1:8095/speak?text=half%20past%20three' -o /tmp/t.mp3; and mpv /tmp/t.mp3
 ```
 
+## Music Time (piano and music games for the tutor's user)
+
+A web app next to the tutor, at `https://llama.<tailnet>.ts.net:4443/music/` (same address, tailnet-only). It talks in the tutor's Kokoro voice and needs no reading: every key has a colour, a picture and its laptop letter.
+
+- **Piano:** eight rainbow keys from middle C to the next C, on the laptop's home row (A S D F G H J K, or 1 to 8), plus black keys on W E T Y U. Tap the keys or type. Four sounds: piano, xylophone, bells and robot (which sings until she lets go). The red button records a tune and the play button plays it back. When she pauses, it suggests something to try, such as a chord or climbing the scale.
+- **Copy me:** it plays a short tune with the keys lighting up, and she plays it back. There are three levels: 3 keys, then 5 keys, then all 8, with tunes of 2 to 6 notes.
+- **Drum beat:** first she keeps a steady beat with the drum at slow and fast speeds. Then she copies drum patterns made of ta, ta-a (long), ti-ti (quick pairs) and shh (a quiet beat), shown as shapes. She taps the space bar, any key or the big drum, at her own speed. Only the rhythm is checked, not the tempo.
+- **Up or down:** two notes play. Did the music go up like a bird or down like an elephant? A ladder of coloured steps then shows the two notes as heights. The levels go from big jumps to next-door notes.
+- **Songs:** Hot Cross Buns, Mary Had a Little Lamb, Twinkle Twinkle, Row Your Boat, Old MacDonald, London Bridge, Jingle Bells and Ode to Joy (all public domain). One key shines, she presses it, and the words move along. At the end it plays the whole song back at the right speed.
+
+Rounds are five questions, with a star for each right answer. A first miss gets a hint aimed at that mistake (for example "That was the orange. My tune had the yellow lemon at the start", or "The long one waits for two beats"). A second miss plays it together with her: she follows the shining key or watches the pattern. Each round ends with a true fact about music and three other games to try, plus one idea for away from the screen.
+
+**The model is not used here.** `web/app.js` makes every tune and rhythm and checks what she plays. All sound is synthesised in her browser with Web Audio, so keys respond at once without downloading samples. The server is the Clock & Calendar program (`modules/clock-calendar/clock-server.py`), run as its own `music-time` service on port 8098. It serves the page and speaks the fixed sentences, caching them in `/var/lib/music-time/speech`. If Kokoro is down, the browser's own voice is tried instead.
+
+Settings are in `settings.nix` → `music`: optional note names on the keys (`"letters"` or `"solfege"`), whether the piano shows black keys, and instrument volume. Stars, her recorded tune and her chosen sound are kept in her browser.
+
+**Check it:**
+```fish
+systemctl status music-time
+tailscale serve status        # :4443 lists /music
+curl -s 'http://127.0.0.1:8098/music/speak?text=Your%20turn' -o /tmp/t.mp3; and mpv /tmp/t.mp3
+```
+
 ## Desktop (local display on the 5070)
 
 XMonad with Xmobar, Rofi, Ghostty and Firefox, in the [LaserWave](https://github.com/Jaredk3nt/laserwave) colour scheme with Iosevka Nerd Font. It also installs Zathura (MuPDF PDF backend, LaserWave colours, the default PDF viewer), Emacs, Neovim, Zed (command `zeditor`), the Yazi file manager (run `y` in fish; it leaves you in the directory you quit in), and fish as your login shell. Everything lives in `modules/desktop/`:
