@@ -326,6 +326,31 @@
     ];
   };
 
+  # Keyboard & Mouse Games for her (modules/kid-games): nine short games for
+  # the trackpad (move, click, drag, two-finger scroll) and the keyboard
+  # (find a letter, space/return/delete, arrow keys, type a word), spoken in
+  # the tutor's voice. Code checks every answer, not the language model.
+  # Served at <tutor address>/games/. Needs tutor.enable.
+  kidGames = {
+    enable = true;
+
+    # Must match her laptop's trackpad setting, so the spoken hint says
+    # which way to slide two fingers. true (kidbook's Mac-style setting) =
+    # slide up to go down; false = slide down to go down.
+    naturalScrolling = true;
+
+    # Extra words for "Type a word" (2-8 letters a-z, an emoji, how to say
+    # it). Her name goes in /var/lib/kid-games/words.json on llama instead
+    # (this repo is public); see README "Keyboard & Mouse Games".
+    words = [ ];
+
+    # Hits per round, if a game's default feels too long or short, e.g.
+    # { balloons = 6; words = 3; }. Defaults: 10 bubbles, 10 balloons,
+    # 6 meals, 4 sea creatures, 8 letters, 10 letter bubbles, 8 big keys,
+    # 5 bones, 5 words.
+    roundLength = { };
+  };
+
   # Coding-agent CLIs from numtide's llm-agents.nix, by package name as listed
   # at https://numtide.github.io/llm-agents.nix/ . Add a name, rebuild.
   #   goose-cli  Block's goose agent (command: goose)

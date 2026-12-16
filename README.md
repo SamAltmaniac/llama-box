@@ -491,6 +491,50 @@ tailscale serve status        # :4443 lists /clock
 curl -s 'http://127.0.0.1:8095/speak?text=half%20past%20three' -o /tmp/t.mp3; and mpv /tmp/t.mp3
 ```
 
+## Keyboard & Mouse Games (for the tutor's user)
+
+Nine short games that build the skills everything else on her laptop needs, at `https://llama.<tailnet>.ts.net:4443/games/` (the tutor's address, tailnet-only). Every instruction is spoken in the tutor's Kokoro voice, so she doesn't need to read. Hovering over a game's picture says its name.
+
+| | Game | Skill | Levels |
+|---|---|---|---|
+| 🫧 | Bubbles | move the pointer (no clicking): touch bubbles to pop them | bigger and slower → smaller and faster |
+| 🎈 | Balloons | click: pop rising balloons (level 1 names their colours) | size and speed |
+| 🥕 | Feed the animals | drag and drop: carry food to the animal that eats it ("Koalas eat gum leaves") | 1, 2, then 3 animals at once |
+| 🐙 | Under the sea | two-finger scroll down to find a sea creature, click it, scroll back up to the boat | deeper sea, more creatures to tell apart |
+| 🔤 | Find the letter | find a letter on the keyboard ("Find B. B is for ball") | easy capitals with the key shining → all capitals → small letters on the capital keys → numbers |
+| 🔠 | Letter bubbles | press a letter to pop its bubble | 1, 2, then 3 bubbles; small letters |
+| 🚀 | Big keys | space (the rocket), return (the train), delete (the caterpillar), and what each does when typing to the tutor | key shines → shines if she waits → press it 1-3 times |
+| 🐶 | Puppy walk | arrow keys: walk the puppy to its bone, hearing "Left!", "Up!" | straight line → round a corner → around bushes |
+| ✏️ | Type a word | type the word for a picture (cat, sun, frog…) | 3 letters with the next key shining → 3-4 letters → real typing: fix slips with delete, send with return |
+
+**How it teaches.** An on-screen picture of her MacBook's own keyboard (capitals on the keys, "delete" and "return" as labelled) sits under every keyboard game, and the key she needs starts shining if she's stuck, or after two slips. A wrong key is never a fail: it says what she pressed ("That's M. Look for B.") and lets her try again. A round takes a minute or two. Then she gets one to three stars, a true fact about the game ("An octopus has eight arms and three hearts"), and three picture buttons: play again (or **harder**, after a tidy round), a related game, and **🦉 Ask the tutor**, which opens the tutor with a question like "Why does an octopus have three hearts?" already typed. She presses return to send it, which is what Big keys practises.
+
+**Why not just GCompris** (already on her dock as 🧩 Games)? GCompris has similar mouse games (click the fish, double-click, drag shapes) and typing games (falling letters and words). This app adds things GCompris doesn't have: her tutor's voice, a picture of her own Mac keyboard, the Mac's trackpad skills (two-finger scroll, press-and-hold drag), the keys the tutor needs (space, return, delete), small letters on capital keys, and levels that rise on their own.
+
+**The model is not used here.** `web/app.js` decides and checks everything. `games-server.py` speaks its fixed sentences with Kokoro (cached in `/var/cache/kid-games`) and keeps her progress in `/var/lib/kid-games`: levels, stars, minutes per day, and which keys she misses most.
+
+**Her progress:**
+```fish
+kid-games                     # levels, stars, days played, tricky keys (runs itself with sudo)
+```
+Each finished round also goes in `/var/lib/kid-games/progress.jsonl`, which the [weekly note](#weekly-note-for-you) reads when that module is installed. The state folder is added to the backups (modules/kid-backup) when that module is installed.
+
+**Her name in Type a word.** Her name stays out of this public repo. Put it on llama (2-8 letters a-z; `say` is how it's spoken):
+```fish
+sudo mkdir -p /var/lib/kid-games
+echo '[{"word": "mia", "emoji": "👧", "say": "Mia"}]' | sudo tee /var/lib/kid-games/words.json
+```
+Her words come up now and then from level 2. They're read when the page loads, so no restart is needed. Public extra words, round lengths, and the trackpad's scrolling direction (`naturalScrolling`, so the spoken hint says which way to slide two fingers) are in `settings.nix` → `kidGames`.
+
+**Open one game directly:** `…/games/?game=sea` or `?game=find&level=3`.
+
+**Check it:**
+```fish
+systemctl status kid-games
+tailscale serve status        # :4443 lists /games
+python3 -I modules/kid-games/test_games_server.py
+```
+
 ## Desktop (local display on the 5070)
 
 XMonad with Xmobar, Rofi, Ghostty and Firefox, in the [LaserWave](https://github.com/Jaredk3nt/laserwave) colour scheme with Iosevka Nerd Font. It also installs Zathura (MuPDF PDF backend, LaserWave colours, the default PDF viewer), Emacs, Neovim, Zed (command `zeditor`), the Yazi file manager (run `y` in fish; it leaves you in the directory you quit in), and fish as your login shell. Everything lives in `modules/desktop/`:
