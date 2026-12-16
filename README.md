@@ -306,6 +306,97 @@ The tutor preset is written into Open WebUI's database before each start by `mod
 
 **Limits.** A small local model will sometimes get facts wrong, so sit with her for the first sessions. Whisper and Kokoro share the CPU with any MoE experts llama-server keeps in RAM, so a long spoken answer can slow generation a little. Whisper downloads its model the first time she uses the microphone. `base.en` is faster than `small.en` if that first reply feels slow.
 
+## Story time (picture books in the tutor)
+
+**Story Time** sits next to the Learning Buddy in her sidebar. It reads picture books to her, helps her practise reading them herself, and can open your PDFs and videos on her laptop. She says "read me Peter Rabbit" and it shows the first page with its picture and reads it aloud. "Next" (or "yes", "more") turns the page, "back" and "again" do what they say, and any other question ("why did Peter lose his shoes?") gets a short answer from the tutor about the pages read so far, without spoilers. After the last page it asks her three questions about the story.
+
+Books are **prepared ahead** by you, never on the fly: the text is downloaded, split into short pages, and a picture is painted for every page. You look through the whole book and approve it, and only then does she see it. Reading uses no extra GPU memory and works without the internet.
+
+### Choosing books
+
+Only books in `settings.nix` → `stories.books` can be prepared. Each is a [Project Gutenberg](https://www.gutenberg.org) ebook number, with optional `start`/`end` lines to take one story out of a collection. The starting list is seven of the gentler Beatrix Potter tales, with a note on each. Read a book before adding it: old children's books can be frightening or dated in ways a picture-book cover doesn't show.
+
+**Your own PDFs** work too: give a book `pdf = "/path/to/book.pdf";` instead of a Gutenberg number. For a picture book (the default, `pictures = "pdf"`), each PDF page becomes a story page and the page itself is the picture, so nothing is painted. Its words are read aloud, and scanned pages are read with OCR (tesseract). Use `pages = "2-30"` to skip covers and notes. A text-only ebook takes `pictures = "paint"` and is split and painted like a Gutenberg book. PDFs are for her own use on this box: Story Time only serves them on your tailnet.
+
+### Preparing a book
+
+```fish
+storybook list                     # the allow-list and how far each book is
+storybook make peter-rabbit        # add + plan + paint (asks for your sudo password)
+storybook review peter-rabbit      # look through it (link below)
+storybook approve peter-rabbit     # now it's in Story Time
+```
+
+What each step does, if you'd rather go one at a time:
+
+| Step | What happens |
+|---|---|
+| `storybook add NAME` | Downloads the text, removes Gutenberg's header, footer and notes, and splits it into pages of about `wordsPerPage` words at sentence ends. |
+| `storybook edit NAME` | Opens the pages in `$EDITOR`. Cut a scary sentence, fix a title page that slipped in, merge or split pages. Later steps only redo the pages you changed. In a PDF picture book each block is one PDF page, so fix words but keep the number of blocks. A block with just `-` is shown without being read. |
+| `storybook plan NAME` | The LLM (llama-server, so it must be running) reads the book and fixes each character's look, so they're drawn the same on every page. For each page it describes one calm picture, choosing a safe moment if the page is frightening, and **marks pages for you to check** if the text is frightening, violent, about death, very sad, or has dated or unkind words. |
+| `storybook paint NAME` | Paints the pages that need a picture (see below). For a PDF picture book it renders the PDF's pages instead. |
+| `storybook review NAME` | Writes a review page with every page, its picture and the planner's notes. Marked pages are highlighted. Open it on this box (`firefox /var/lib/storybook/books/NAME/review.html`), or from your own devices at the `https://llama.<tailnet>.ts.net:4445/review.html` link it prints, which lasts until you press Ctrl-C. |
+| `storybook redo NAME PAGE` | Paints one page again with a new seed. Add `--scene "..."` to describe the picture yourself. |
+| `storybook approve NAME` | Copies the book into Story Time. `storybook unpublish NAME` takes it out again. |
+
+New books show up as starter buttons in Story Time after `sudo systemctl restart open-webui`. Before that she can still ask for them by name.
+
+### Painting: local or cloud
+
+`stories.images.backend` picks where pictures are painted.
+
+- **`"local"`** (default): [FLUX.2 \[klein\] 4B](https://huggingface.co/black-forest-labs/FLUX.2-klein-4B) (Apache 2.0, 4 steps) run by [stable-diffusion.cpp](https://github.com/leejet/stable-diffusion.cpp) on the 5070. Both cards are full with the LLM, so **`storybook paint` stops llama-server while it paints and starts it again afterwards**: the tutor is unavailable for those few minutes, so paint when she isn't using it. The first run downloads about 9 GB into `<llm.modelDir>/storybook/` (the 4B model in Q8_0, its Qwen3 4B text encoder and the FLUX.2 VAE). Expected speed, an estimate not yet measured on this box: about 5 to 10 seconds a picture at 1024×768, plus about a minute to load the painter and then llama-server again. So a 15-page Potter tale takes roughly 3 to 5 minutes. `paint` prints the real time per page.
+- **`"cloud"`**: any OpenAI-style `/v1/images/generations` API, set in `stories.images.cloud` (endpoint, model name). Put the key on the box, never in this repo: `sudo install -m 600 /dev/stdin /var/lib/storybook/image-api-key`, paste it, then Ctrl-D. Only the picture descriptions leave the box. llama-server keeps running. Check the provider's current model names and sizes. OpenAI's landscape size is `1536x1024`, set it in `stories.images.size`.
+
+Every picture starts with `stories.images.style` (soft watercolour picture-book style, no text), so change the look there. The pictures are as safe as the descriptions and the model make them, and your review is the real check: nothing reaches her until you approve it.
+
+### Reading practice (paced reader)
+
+"Let's practise reading", "let me read" or "read with me" switches Story Time to practice on the book she's reading, from the page she's on. With one book ready it starts on that one, otherwise it asks which.
+
+1. It shows one short line in big letters (a whole sentence, or a part of up to 8 words), with the page's picture, and reads it slowly, one word at a time.
+2. She reads the line back into the microphone.
+3. If she got (nearly) all of it, she gets praise and the next line. If not, it helps with up to two words she missed: big words are sounded out in chunks ("gar... den... garden!"), short ones are said for her to repeat. Then she has another go. After a second try they read it together and move on.
+
+"Again" repeats the line, "skip" or "too hard" moves on, and "stop practising" goes back to normal reading on the same page. Practice works with the chat books, not yet with PDFs open in Zathura.
+
+**Limits.** Her reading is checked from Whisper's transcript, and Whisper sometimes hears the right word when she said something close. So the check is generous, and it doesn't replace sitting with her. Voice mode (the waveform button) makes it hands-free: she reads, and it answers.
+
+### On her laptop: PDFs in Zathura, videos in mpv
+
+Story Time can also open things on her laptop (kidbook). It uses a small helper there, `modules/kid-remote`, which can only open files in two folders you fill: `/srv/kid-library/books/*.pdf` and `/srv/kid-library/videos/*`. The file name is the title, so `the-gruffalo.pdf` becomes "The Gruffalo". There's no review step for these, because you chose the files.
+
+- "Read the Gruffalo": the PDF opens in Zathura, full screen, one page at a time, and Story Time reads that page's words aloud. Scanned pages are read with OCR. "Next", "back", "again", "start again" and "stop" work the same as in the chat, and so do questions about the story.
+- "Watch dino dance": the video plays full screen in mpv. "Pause", "keep playing" and "stop" control it.
+- "Which stories do you have?" lists the chat books, the PDFs and the videos.
+
+The helper listens on port 7655 over Tailscale only, since the laptop's firewall trusts only `tailscale0`, and every request needs its token. It has no way to run anything else. Setup:
+
+1. On the laptop, enable it (in the kidbook host config) and rebuild:
+   ```nix
+   imports = [ ../../modules/kid-remote ];
+   services.kid-remote = { enable = true; user = "kid"; parent = "eric"; };
+   ```
+2. Copy the token it made over to llama, then restart the tutor:
+   ```fish
+   ssh kidbook sudo cat /var/lib/kid-remote/token | sudo install -m 600 /dev/stdin /var/lib/storybook/laptop-token
+   sudo systemctl restart open-webui
+   ```
+3. Put files in place from llama:
+   ```fish
+   scp ~/books/the-gruffalo.pdf kidbook:/srv/kid-library/books/
+   ```
+
+`stories.laptop.url` in `settings.nix` is the laptop's address (MagicDNS name `kidbook`). Set `laptop = null` to turn this off. If the laptop is off or asleep, Story Time carries on with the chat books.
+
+### How it fits together
+
+| Part | Where |
+|---|---|
+| `storybook` command | `modules/stories/storybook.py`. Runs as root (it reads llama-server's key and stops/starts it). Books are kept in `/var/lib/storybook/books/` |
+| Approved books | `/var/lib/storybook/public/NAME/` (`book.json` + `pNN.webp`), served by Tailscale at `https://llama.<tailnet>.ts.net:4443/stories/`, the tutor's own address, tailnet only |
+| Story Time reader | `modules/stories/story-time.py`, an Open WebUI pipe that `sync-stories.py` installs before every start, with the tutor's prompt plus story rules. It also pins the tutor and Story Time in her sidebar. Edit it in the repo, not in the admin panel. |
+
 ## Desktop (local display on the 5070)
 
 XMonad with Xmobar, Rofi, Ghostty and Firefox, in the [LaserWave](https://github.com/Jaredk3nt/laserwave) colour scheme with Iosevka Nerd Font. It also installs Zathura (MuPDF PDF backend, LaserWave colours, the default PDF viewer), Emacs, Neovim, Zed (command `zeditor`), the Yazi file manager (run `y` in fish; it leaves you in the directory you quit in), and fish as your login shell. Everything lives in `modules/desktop/`:
