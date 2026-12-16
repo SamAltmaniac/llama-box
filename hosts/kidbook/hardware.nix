@@ -30,12 +30,10 @@ in
   # ------------------------------------------------------------------ Wi-Fi
   # BCM4331 (14e4:4331). b43 has supported it since 3.2, and the QoS bug
   # that made it drop packets was fixed in 2024 ("wifi: b43: Disable QoS
-  # for bcm4331"). Its HT PHY needs the 6.30 firmware; 5.100 is kept as a
-  # fallback, as NixOS's own enableB43Firmware ships only that one.
-  hardware.firmware = lib.mkIf (!wl) [
-    pkgs.b43Firmware_6_30_163_46
-    pkgs.b43Firmware_5_1_138
-  ];
+  # for bcm4331"). Firmware 6.30.163.46 (the version the b43 docs give for
+  # kernels 3.2+) has its HT-PHY files; NixOS's enableB43Firmware would
+  # install the older 5.100.138 instead.
+  hardware.firmware = lib.mkIf (!wl) [ pkgs.b43Firmware_6_30_163_46 ];
   boot.extraModulePackages = lib.optional wl config.boot.kernelPackages.broadcom_sta;
   boot.blacklistedKernelModules =
     if wl then [ "b43" "bcma" "ssb" "brcmsmac" "brcmfmac" ] else [ "wl" ];

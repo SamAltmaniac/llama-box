@@ -5,7 +5,7 @@
   imports = [ (modulesPath + "/installer/cd-dvd/installation-cd-minimal.nix") ];
 
   nixpkgs.config.allowUnfree = true;
-  hardware.firmware = [ pkgs.b43Firmware_6_30_163_46 pkgs.b43Firmware_5_1_138 ];
+  hardware.firmware = [ pkgs.b43Firmware_6_30_163_46 ];
 
   # nmtui is friendlier than wpa_cli for joining Wi-Fi.
   networking.wireless.enable = lib.mkForce false;
