@@ -54,7 +54,15 @@ STORY_URL = ENV("STORY_URL", "/stories").rstrip("/")
 LLM_URL = ENV("LLM_URL", "http://127.0.0.1:8080/v1").rstrip("/")
 LLM_MODEL = ENV("LLM_MODEL", "")
 LLM_KEY_FILE = ENV("LLM_KEY_FILE", "")
-BEDTIME = ENV("BEDTIME", "19:30")
+# "HH:MM" every day, or "weekday HH:MM, weekend HH:MM" (matches kidbook's screensOff).
+BEDTIME = ENV("BEDTIME", "18:30,19:00")
+
+
+def bedtime(day):
+    """Bedtime on that date: the second time is for Saturday and Sunday."""
+    times = [x.strip() for x in BEDTIME.split(",") if x.strip()]
+    hh, mm = map(int, times[min(len(times) - 1, 1 if day.weekday() >= 5 else 0)].split(":"))
+    return time(hh, mm)
 # Model ids of the activities this code understands (from the Nix modules).
 IDS = {
     "tutor": ENV("TUTOR_ID", "tutor"),
@@ -528,8 +536,7 @@ def facts(w):
     per_day = defaultdict(int)
     for s in spans:
         per_day[s[0].date()] += minutes(s)
-    bh, bm = map(int, BEDTIME.split(":"))
-    late = sorted({t.date() for t in w.times if t.time() >= time(bh, bm) or t.time() < time(5)})
+    late = sorted({t.date() for t in w.times if t.time() >= bedtime(t.date()) or t.time() < time(5)})
     books = []
     for name, pages in sorted(w.story_pages.items()):
         title, total = book_info(name)
@@ -712,11 +719,12 @@ def render(w, f, prev, words_, worry):
     L.append("## At a glance\n")
     p = prev or {}
     L.append(f"- **{f['days_used']} day{'s' * (f['days_used'] != 1)}**, about **{f['minutes']} minutes** "
+             f"of tutor and activity time (not whole-laptop screen time) "
              f"in {f['sittings']} sitting{'s' * (f['sittings'] != 1)}{ago(p.get('minutes'), f['minutes']) if prev else ''}.")
     if f["minutes_by_day"]:
-        L.append("- By day: " + ", ".join(f"{d} {m} min" for d, m in f["minutes_by_day"].items()) + ".")
+        L.append("- Tutor and activity time by day: " + ", ".join(f"{d} {m} min" for d, m in f["minutes_by_day"].items()) + ".")
     if f["after_bedtime_days"]:
-        L.append(f"- Used after {BEDTIME} on: {', '.join(f['after_bedtime_days'])}.")
+        L.append(f"- Used after bedtime on: {', '.join(f['after_bedtime_days'])}.")
     acts = ", ".join(f"{a} {n}" for a, n in f["activities"].items())
     L.append(f"- Things she said or did, by activity: {acts}.\n")
 

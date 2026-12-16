@@ -241,7 +241,7 @@ class FakeLLM(BaseHTTPRequestHandler):
 
 def run(feed, llm_port=None, notes="notes"):
     env = {**os.environ, "BACKUP_STATUS": str(TMP / "backup-summary.json"), "NOTES_DIR": str(TMP / notes), "WEBUI_DATA": str(DATA),
-           "STORY_LIBRARY": str(LIB), "TZ": "Australia/Sydney", "BEDTIME": "19:30",
+           "STORY_LIBRARY": str(LIB), "TZ": "Australia/Sydney", "BEDTIME": "18:30,19:00",
            "FEEDS": json.dumps({"clock": {"title": "Clock & Calendar", "path": str(feed)}}),
            "LLM_URL": f"http://127.0.0.1:{llm_port or 9}/v1", "LLM_MODEL": "m"}
     args = [sys.executable, "-I", str(HERE / "learning-note.py"), "make", "--end", END.isoformat()]

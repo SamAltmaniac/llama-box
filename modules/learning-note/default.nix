@@ -43,7 +43,7 @@ let
     LLM_URL = "http://127.0.0.1:${toString llm.port}/v1";
     LLM_MODEL = llm.model; # llama-server runs with --alias <model name>
     LLM_KEY_FILE = if settings.remote.apiKeyFile != null then settings.remote.apiKeyFile else "";
-    BEDTIME = n.bedtime or "19:30";
+    BEDTIME = n.bedtime or "18:30,19:00";
     TUTOR_ID = "tutor";
     STORIES_ID = "storytime";
     MATHS_ID = "maths";

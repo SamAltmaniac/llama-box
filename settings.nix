@@ -342,8 +342,9 @@
     # again early on Monday, so Sunday evening is in it too.
     when = "Sun 18:00";
 
-    # Use after this time (or before 5 am) is pointed out in the note.
-    bedtime = "19:30";
+    # Use after bedtime (or before 5 am) is pointed out in the note:
+    # "weekday time, weekend time". Keep it the same as kidbook's screensOff.
+    bedtime = "18:30,19:00";
   };
 
   # Coding-agent CLIs from numtide's llm-agents.nix, by package name as listed

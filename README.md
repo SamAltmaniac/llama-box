@@ -519,7 +519,7 @@ systemctl list-timers 'learning-note*'
 
 **Privacy.** Notes stay on this box: `/var/lib/learning-note/<her account id>/<Sunday>.md` (root only), with the facts behind each in a `.json` next to it, plus a copy in Open WebUI's state directory for the Weekly Note model. Her name and words are never in this repo. The note is for admin accounts only.
 
-Settings are in `settings.nix` → `learningNote` (model name, when it's made, bedtime for the "used after bedtime" line).
+Settings are in `settings.nix` → `learningNote` (model name, when it's made, bedtime for the "used after bedtime" line, weekday and weekend, kept the same as her laptop's screens-off time). The minutes in the note are time in the tutor and its activities, counted from when she talked or played. That's a different number from the laptop's whole-screen time.
 
 If the backups module is installed, the note ends with a short **Backups** section from its own health summary (`/var/lib/kid-backup/status/summary.json`): when each machine was last backed up, and anything that needs a look. To keep old notes in the backup too, add `/var/lib/learning-note` to the backup's paths.
 
