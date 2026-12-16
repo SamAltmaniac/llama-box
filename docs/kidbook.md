@@ -19,7 +19,7 @@ llama (Open WebUI, served tailnet-only over HTTPS).
 - **Auto-login**, no password, no admin rights.
 - **The dock** (bottom, LaserWave colours): one row of big picture tiles, one
   for everything made for her, with no words (she can't read yet): 🦉 Tutor,
-  📖 Stories, 🔢 Maths, 📔 Diary, 🔤 Letters, 🎤 Show and tell, 🎹 Music, 🐢 Code, 🎨 Paint, ✏️ Sketch,
+  📖 Stories, 🔢 Maths, 📔 Diary, 🔤 Letters, 🎤 Show and tell, 🎹 Music, 🐢 Code, ⌨️ Keys, 🎨 Paint, ✏️ Sketch,
   🧩 Games, and the rest as they arrive. Clicking one brings it up. The tutor
   modes share one Firefox window, and a tile loads its page there, so she
   never sees tabs.

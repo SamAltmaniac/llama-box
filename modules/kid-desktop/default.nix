@@ -64,6 +64,8 @@ let
     { id = "music";   emoji = "🎹"; label = "Music";   colour = c.yellow; run = web "${tutorOrigin}/music/"; }
     # Turtle Code: steer a turtle with picture blocks.
     { id = "turtle";  emoji = "🐢"; label = "Code";    colour = c.mint;   run = web "${tutorOrigin}/turtle/"; }
+    # Keyboard & Mouse Games: find the letter, pop the balloon.
+    { id = "keys";    emoji = "⌨️"; label = "Keys";    colour = c.purple; run = web "${tutorOrigin}/games/"; }
     { id = "paint";   emoji = "🎨"; label = "Paint";   colour = c.mint;
       run = "raise tuxpaint || exec ${pkgs.tuxpaint}/bin/tuxpaint --fullscreen --native"; }
     { id = "games";   emoji = "🧩"; label = "Games";   colour = c.pink;
