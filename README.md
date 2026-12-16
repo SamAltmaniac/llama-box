@@ -28,7 +28,7 @@ Qwen4's n-gram embedding table (`per_layer_token_embd`, roughly 13–18 GB at Q5
 ## Layout
 
 ```
-flake.nix               inputs: nixpkgs 26.11, disko, llama.cpp
+flake.nix               inputs: nixpkgs 26.11, disko, llama.cpp, llm-agents
 settings.nix            ← everything machine-specific; edit this
 hosts/llama/            boot, NVIDIA driver, GPU power caps, network, users
 modules/llama-server.nix  model download + llama-server unit
@@ -37,6 +37,7 @@ modules/remote-access.nix  Tailscale + Funnel/serve for llama-server and Grafana
 modules/monitoring/     Prometheus, GPU/node exporters, Grafana + dashboard
 modules/model-storage.nix  optional RAID 0 SATA SSD array for /opt/models
 modules/tutor/          Open WebUI "Learning Buddy" for a child, with local speech
+modules/agents.nix      coding-agent CLIs from numtide/llm-agents.nix
 ```
 
 ## 0. BIOS / UEFI
@@ -307,7 +308,7 @@ The tutor preset is written into Open WebUI's database before each start by `mod
 
 ## Desktop (local display on the 5070)
 
-XMonad with Xmobar, Rofi, Ghostty and Firefox, in the [LaserWave](https://github.com/Jaredk3nt/laserwave) colour scheme with Iosevka Nerd Font. It also installs Zathura (MuPDF PDF backend, LaserWave colours, the default PDF viewer), Emacs, Neovim, Zed (command `zeditor`), and fish as your login shell. Everything lives in `modules/desktop/`:
+XMonad with Xmobar, Rofi, Ghostty and Firefox, in the [LaserWave](https://github.com/Jaredk3nt/laserwave) colour scheme with Iosevka Nerd Font. It also installs Zathura (MuPDF PDF backend, LaserWave colours, the default PDF viewer), Emacs, Neovim, Zed (command `zeditor`), the Yazi file manager (run `y` in fish; it leaves you in the directory you quit in), and fish as your login shell. Everything lives in `modules/desktop/`:
 
 | File | What |
 |---|---|
@@ -339,7 +340,7 @@ Keys (Super = the Windows key):
 
 The bar shows workspaces, layout and window title on the left. On the right it shows llama-server status (● running / ○ stopped), storage link health, each card's utilisation and VRAM, CPU, memory, and the date.
 
-Storage link health reads like `chipset 8.0 GT/s x4  sata 4/4` and refreshes every minute. The first part is the CPU-to-chipset PCIe link that carries all four SATA ports; it turns red if it is not at 8 GT/s (Gen3), for example after a BIOS reset undoes the forced Gen3 setting, which cuts the model array to about a third of its speed. The second part counts drives linked at 6.0 Gbps out of the drives connected, and turns red if any is slower.
+Storage link health reads like `chipset 8.0 GT/s x4  sata ● ● ● ●` and refreshes every minute. The first part is the CPU-to-chipset PCIe link that carries all four SATA ports; it turns red if it is not at 8 GT/s (Gen3), for example after a BIOS reset undoes the forced Gen3 setting, which cuts the model array to about a third of its speed. Then there is one dot per SATA drive, in the order of `settings.sataDrives` (840, 850, 860, 870), found by model in `/dev/disk/by-id` so the order never depends on `sdX` letters. A mint ● is a drive linked at 6.0 Gbps and in sync in the md array. A red ● is a drive that is there but on a slower link or not in an assembled array, and a red ○ is a drive that isn't detected. Any drive that isn't mint is also named after the dots with the reason: `840 3.0G` (slow link), `840 down` (link down), `840 raid` (not in the array) or `840 off` (missing). For example, `sata ● ○ ● ●  850 off`.
 
 After changing anything in `modules/desktop/`, run `nixos-rebuild switch`, then:
 - **xmonad.hs:** press `Super+q`.
@@ -347,6 +348,7 @@ After changing anything in `modules/desktop/`, run `nixos-rebuild switch`, then:
 - **Ghostty or Rofi:** open a new window; they read their config at start.
 - **Fonts:** log out and back in.
 - **Login shell (fish):** takes effect at your next login.
+- **Yazi `y` function:** open a new fish shell (or run `exec fish`).
 
 ## Switching models
 
@@ -420,6 +422,20 @@ sudo systemctl start llama-server
 ```
 
 The mount uses `nofail`, so the box still boots if the array is missing. The model services wait for the mount (`RequiresMountsFor`), so nothing downloads onto the system disk by mistake.
+
+## Coding agents
+
+`settings.agents` lists the agent CLIs installed from [numtide/llm-agents.nix](https://numtide.github.io/llm-agents.nix/), by the package names on that page. It starts with `goose-cli` (command `goose`) and `crush`. To add one, add its name to the list and rebuild.
+
+They come prebuilt from numtide's binary cache, which `modules/agents.nix` adds to `nix.settings`. That setting only takes effect after a switch, so the **first** switch that adds the input should pass the cache by hand, or it compiles goose (Rust) locally:
+
+```fish
+sudo nixos-rebuild switch --flake .#llama \
+  --option extra-substituters https://cache.numtide.com \
+  --option extra-trusted-public-keys niks3.numtide.com-1:DTx8wZduET09hRmMtKdQDxNNthLQETkc/yaX7M4qK0g=
+```
+
+Later switches need no flags. The input deliberately doesn't follow our nixpkgs: the cache only has builds against its own pinned nixpkgs-unstable. Update the agents with `nix flake update llm-agents`.
 
 ## Tuning (settings.nix → `llm`)
 
