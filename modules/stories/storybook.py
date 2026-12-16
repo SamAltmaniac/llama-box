@@ -182,6 +182,8 @@ def cmd_add(a):
     if (d / "pages.txt").exists() and not a.force:
         die(f"'{a.name}' is already added. Edit it with `storybook edit {a.name}`, or add --force to download it again (your edits are lost).")
     b = CFG["books"][a.name]
+    if "pdf" in b:
+        return add_pdf(a.name, b)
     gid = b["gutenberg"]
     url = f"https://www.gutenberg.org/cache/epub/{gid}/pg{gid}.txt"
     say(f"Downloading {url}")
@@ -199,6 +201,102 @@ def cmd_add(a):
     save_pages(a.name, pages)
     say(f"{len(pages)} pages, {sum(len(p.split()) for p in pages)} words: {d / 'pages.txt'}")
     say(f"Check the first and last pages (title pages or notes can slip in): storybook edit {a.name}")
+
+
+# ------------------------------------------------------------------- PDFs
+
+SILENT = "-"  # a page block with only this: show the page, read nothing
+
+
+def pdf_mode(name):
+    b = CFG["books"][name]
+    return "pdf" in b and b.get("pictures", "pdf") == "pdf"
+
+
+def parse_range(spec, n):
+    """'3-30' or '1,3,5-9' (1-based) -> 0-based page indexes."""
+    if not spec:
+        return list(range(n))
+    out = []
+    for part in str(spec).split(","):
+        lo, _, hi = part.strip().partition("-")
+        out += range(int(lo) - 1, min(int(hi or lo), n))
+    return [i for i in out if 0 <= i < n]
+
+
+def ocr(page):
+    """Text of a scanned page, with tesseract (empty if it finds none)."""
+    import pymupdf
+    pix = page.get_pixmap(dpi=200, colorspace=pymupdf.csGRAY)
+    try:
+        r = subprocess.run([CFG["tesseract"], "stdin", "stdout", "-l", "eng"],
+                           input=pix.tobytes("png"), capture_output=True, timeout=120)
+        return r.stdout.decode(errors="replace")
+    except (OSError, subprocess.TimeoutExpired):
+        return ""
+
+
+def add_pdf(name, b):
+    import pymupdf
+    src = Path(b["pdf"])
+    if not src.exists():
+        die(f"{src} doesn't exist (stories.books.{name}.pdf)")
+    d = book_dir(name)
+    d.mkdir(parents=True, exist_ok=True)
+    doc = pymupdf.open(src)
+    meta = doc.metadata or {}
+    idx = parse_range(b.get("pages"), doc.page_count)
+    info = {"name": name, "pdf": str(src),
+            "title": b.get("title") or meta.get("title") or name.replace("-", " ").title(),
+            "author": b.get("author") or meta.get("author") or ""}
+    if pdf_mode(name):
+        # Picture book: one story page per PDF page, the page itself is the picture.
+        pages, ocred = [], 0
+        for i in idx:
+            text = re.sub(r"\s+", " ", doc[i].get_text()).strip()
+            if not text:
+                text = re.sub(r"\s+", " ", ocr(doc[i])).strip()
+                ocred += bool(text)
+            pages.append(text or SILENT)
+        info["pdfPages"] = [i + 1 for i in idx]
+        write_json(d / "info.json", info)
+        save_pages(name, pages)
+        silent = sum(p == SILENT for p in pages)
+        say(f"{len(pages)} pages from {src.name}" + (f", {ocred} read by OCR" if ocred else "")
+            + (f", {silent} with no words (shown, not read aloud)" if silent else "") + ".")
+        say(f"In this book each block is one PDF page: fix the words but keep the number of blocks "
+            f"(a block with just {SILENT} is shown without reading). storybook edit {name}")
+    else:
+        # Text ebook: split into short pages and paint them, like a Gutenberg book.
+        text = "\n\n".join(doc[i].get_text() for i in idx)
+        paras = [re.sub(r"\s+", " ", p).strip() for p in re.split(r"\n\s*\n", text)]
+        pages = paginate([p for p in paras if p], CFG["wordsPerPage"])
+        write_json(d / "info.json", info)
+        save_pages(name, pages)
+        say(f"{len(pages)} pages, {sum(len(p.split()) for p in pages)} words: {d / 'pages.txt'}")
+
+
+def render_pdf_pages(name):
+    import pymupdf
+    d = book_dir(name)
+    info = read_json(d / "info.json", {})
+    pages = pages_from_file(name)
+    nums = info.get("pdfPages", [])
+    if len(nums) != len(pages):
+        die(f"pages.txt has {len(pages)} blocks but the PDF part has {len(nums)} pages: "
+            f"keep one block per PDF page, or `storybook add --force {name}`")
+    doc = pymupdf.open(info["pdf"])
+    pics = d / "pictures"
+    pics.mkdir(exist_ok=True)
+    w, h = (int(x) for x in CFG["images"]["size"].split("x"))
+    for k, num in enumerate(nums):
+        page = doc[num - 1]
+        zoom = min(w / page.rect.width, h / page.rect.height) * 1.5  # sharp on a Retina screen
+        pix = page.get_pixmap(matrix=pymupdf.Matrix(zoom, zoom))
+        save_picture(pix.tobytes("png"), pics / f"p{k + 1:02d}.webp")
+        write_json(pics / f"p{k + 1:02d}.json", {"pdfPage": num})
+    say(f"Rendered {len(nums)} PDF pages. Next: storybook review {name}")
+    write_review(name)
 
 
 def cmd_edit(a):
@@ -280,7 +378,10 @@ def cmd_plan(a):
     pages = pages_from_file(a.name)
     plan = read_json(d / "plan.json", {}) or {}
     story_hash = text_hash("\n".join(pages))
-    if a.all or "characters" not in plan or plan.get("storyHash") != story_hash and a.cast:
+    if pdf_mode(a.name):  # the PDF's own pictures: only the text checks are needed
+        plan.setdefault("characters", [])
+        plan.setdefault("setting", "")
+    elif a.all or "characters" not in plan or plan.get("storyHash") != story_hash and a.cast:
         say("Reading the whole story for its characters...")
         story = "\n\n".join(pages)
         if len(story.split()) > 12000:
@@ -291,13 +392,16 @@ def cmd_plan(a):
         plan["storyHash"] = story_hash
         for c in plan["characters"]:
             say(f"  {c.get('name')}: {c.get('look')}")
-    cast_txt = "\n".join(f"- {c['name']}: {c['look']}" for c in plan["characters"])
+    cast_txt = "\n".join(f"- {c['name']}: {c['look']}" for c in plan["characters"]) or "(see the page)"
     old = {p["hash"]: p for p in plan.get("pages", [])}
     new_pages = []
     for i, text in enumerate(pages):
         h = text_hash(text)
         if h in old and not a.all:
             new_pages.append(old[h])
+            continue
+        if text == SILENT:
+            new_pages.append({"hash": h, "scene": "", "characters": [], "flag": "ok", "why": ""})
             continue
         say(f"Page {i + 1}/{len(pages)}...")
         r = llm_json(PLANNER, PAGE_TASK.format(
@@ -442,6 +546,8 @@ class CloudPainter:
 
 def cmd_paint(a, only=None, new_seed=False):
     d = book_dir(a.name)
+    if pdf_mode(a.name):
+        return render_pdf_pages(a.name)
     pages = pages_from_file(a.name)
     plan = read_json(d / "plan.json")
     if not plan or [p["hash"] for p in plan.get("pages", [])] != [text_hash(t) for t in pages]:
@@ -478,6 +584,8 @@ def cmd_paint(a, only=None, new_seed=False):
 
 def cmd_redo(a):
     d = book_dir(a.name)
+    if pdf_mode(a.name):
+        die("this book uses the PDF's own pages as pictures; there's nothing to repaint")
     plan = read_json(d / "plan.json")
     if not plan:
         die(f"plan it first: storybook plan {a.name}")
@@ -500,6 +608,7 @@ def write_review(name):
     pages = pages_from_file(name)
     plan = read_json(d / "plan.json", {}) or {}
     info = read_json(d / "info.json", {}) or {}
+    pdf = pdf_mode(name)
     rows = []
     for i, text in enumerate(pages):
         n = i + 1
@@ -514,9 +623,9 @@ def write_review(name):
     <h2>Page {n}</h2>
     <p>{html.escape(text)}</p>
     {f'<p class="why">Check: {html.escape(p.get("why") or "flagged by the planner")}</p>' if flag else ''}
-    <p class="scene">Picture: {html.escape(p.get('scene', ''))}</p>
-    <code>storybook redo {name} {n}</code> new picture &nbsp;·&nbsp;
-    <code>storybook redo {name} {n} --scene "..."</code> your own description
+    {'' if pdf else f'<p class="scene">Picture: {html.escape(p.get("scene", ""))}</p>'}
+    {'' if pdf else f"""<code>storybook redo {name} {n}</code> new picture &nbsp;·&nbsp;
+    <code>storybook redo {name} {n} --scene "..."</code> your own description"""}
   </div>
 </section>""")
     cast = "".join(f"<li><b>{html.escape(c['name'])}</b>: {html.escape(c['look'])}</li>"
@@ -563,7 +672,10 @@ def cmd_approve(a):
     pages = pages_from_file(a.name)
     plan = read_json(d / "plan.json")
     if not plan or [p["hash"] for p in plan["pages"]] != [text_hash(t) for t in pages]:
-        die(f"the plan is out of date: storybook plan {a.name} && storybook paint {a.name}")
+        die(f"the plan (and its checks of the text) is out of date: storybook plan {a.name}"
+            + ("" if pdf_mode(a.name) else f" && storybook paint {a.name}"))
+    if pdf_mode(a.name) and len(pages) != len(info_pages(a.name)):
+        die(f"pages.txt no longer has one block per PDF page: storybook paint {a.name}")
     missing = [i + 1 for i in range(len(pages)) if not (d / "pictures" / f"p{i + 1:02d}.webp").exists()]
     if missing:
         die(f"pages without a picture: {missing}. Run: storybook paint {a.name}")
@@ -581,6 +693,10 @@ def cmd_approve(a):
     shutil.rmtree(out, ignore_errors=True)
     tmp.rename(out)
     say(f"Published '{info.get('title', a.name)}' ({len(pages)} pages). It's in Story Time now.")
+
+
+def info_pages(name):
+    return (read_json(book_dir(name) / "info.json", {}) or {}).get("pdfPages", [])
 
 
 def cmd_unpublish(a):

@@ -26,7 +26,7 @@ let
   # `storybook paint` when stories.images.backend = "local".
   sdcpp = pkgs.stable-diffusion-cpp.override { cudaSupport = true; };
 
-  python = pkgs.python3.withPackages (ps: [ ps.pillow ]);
+  python = pkgs.python3.withPackages (ps: [ ps.pillow ps.pymupdf ]);
 
   owui = config.services.open-webui.package;
   owuiPython = pkgs.python3.withPackages (ps: [ (ps.toPythonModule owui) ]);
@@ -39,6 +39,7 @@ let
     llmKeyFile = settings.remote.apiKeyFile;
     reviewPort = 4445;
     hf = lib.getExe' pkgs.python3Packages.huggingface-hub "hf";
+    tesseract = "${pkgs.tesseract}/bin/tesseract"; # words on scanned PDF pages
     sdServer = "${sdcpp}/bin/sd-server";
     imageModelDir = "${llm.modelDir}/storybook";
     # FLUX.2 [klein] 4B (Apache 2.0) for stable-diffusion.cpp: the distilled
@@ -68,6 +69,10 @@ lib.mkIf (s.enable && t.enable) {
     {
       assertion = builtins.elem s.images.backend [ "local" "cloud" ];
       message = "settings.stories.images.backend must be \"local\" or \"cloud\"";
+    }
+    {
+      assertion = lib.all (b: b ? gutenberg || b ? pdf) (builtins.attrValues s.books);
+      message = "settings.stories.books: every book needs `gutenberg = <number>;` or `pdf = \"/path/to/book.pdf\";`";
     }
     {
       assertion = lib.all validName (builtins.attrNames s.books);

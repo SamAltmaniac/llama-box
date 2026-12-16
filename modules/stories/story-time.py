@@ -113,7 +113,8 @@ def show_page(name, b, n):
     if n == 1:
         by = f", by {b['author']}" if b.get("author") else ""
         out += f"{b['title']}{by}.\n\n"
-    out += text
+    if text.strip() != "-":  # "-" = a picture-only page
+        out += text
     if n < len(pages):
         out += f"\n\n{CUES[n % len(CUES)]}"
     return out
@@ -215,7 +216,7 @@ class Pipe:
         base = ""
         if PROMPT_FILE and Path(PROMPT_FILE).exists():
             base = Path(PROMPT_FILE).read_text().replace("{{USER_NAME}}", user_name or "your friend")
-        read = "\n\n".join(b["pages"][:page])
+        read = "\n\n".join(p for p in b["pages"][:page] if p.strip() != "-")
         return f"""{base}
 
 STORY TIME

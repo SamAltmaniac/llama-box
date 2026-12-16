@@ -316,6 +316,8 @@ Books are **prepared ahead** by you, never on the fly: the text is downloaded, s
 
 Only books in `settings.nix` → `stories.books` can be prepared. Each is a [Project Gutenberg](https://www.gutenberg.org) ebook number, with optional `start`/`end` lines to take one story out of a collection. The starting list is seven of the gentler Beatrix Potter tales, with a note on each. Read a book before adding it: old children's books can be frightening or dated in ways a picture-book cover doesn't show.
 
+**Your own PDFs** work too: give a book `pdf = "/path/to/book.pdf";` instead of a Gutenberg number. For a picture book (the default, `pictures = "pdf"`), each PDF page becomes a story page and the page itself is the picture, so nothing is painted. Its words are read aloud, and scanned pages are read with OCR (tesseract). Use `pages = "2-30"` to skip covers and notes. A text-only ebook takes `pictures = "paint"` and is split and painted like a Gutenberg book. PDFs are for her own use on this box: Story Time only serves them on your tailnet.
+
 ### Preparing a book
 
 ```fish
@@ -330,9 +332,9 @@ What each step does, if you'd rather go one at a time:
 | Step | What happens |
 |---|---|
 | `storybook add NAME` | Downloads the text, removes Gutenberg's header, footer and notes, and splits it into pages of about `wordsPerPage` words at sentence ends. |
-| `storybook edit NAME` | Opens the pages in `$EDITOR`. Cut a scary sentence, fix a title page that slipped in, merge or split pages. Later steps only redo the pages you changed. |
+| `storybook edit NAME` | Opens the pages in `$EDITOR`. Cut a scary sentence, fix a title page that slipped in, merge or split pages. Later steps only redo the pages you changed. In a PDF picture book each block is one PDF page, so fix words but keep the number of blocks. A block with just `-` is shown without being read. |
 | `storybook plan NAME` | The LLM (llama-server, so it must be running) reads the book and fixes each character's look, so they're drawn the same on every page. For each page it describes one calm picture, choosing a safe moment if the page is frightening, and **marks pages for you to check** if the text is frightening, violent, about death, very sad, or has dated or unkind words. |
-| `storybook paint NAME` | Paints the pages that need a picture (see below). |
+| `storybook paint NAME` | Paints the pages that need a picture (see below). For a PDF picture book it renders the PDF's pages instead. |
 | `storybook review NAME` | Writes a review page with every page, its picture and the planner's notes. Marked pages are highlighted. Open it on this box (`firefox /var/lib/storybook/books/NAME/review.html`), or from your own devices at the `https://llama.<tailnet>.ts.net:4445/review.html` link it prints, which lasts until you press Ctrl-C. |
 | `storybook redo NAME PAGE` | Paints one page again with a new seed. Add `--scene "..."` to describe the picture yourself. |
 | `storybook approve NAME` | Copies the book into Story Time. `storybook unpublish NAME` takes it out again. |

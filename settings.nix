@@ -186,6 +186,12 @@
     #   start/end  optional: only the text from the first line containing
     #              `start` up to (not including) the line containing `end`,
     #              to take one story or chapter out of a longer book
+    #   pdf        instead of gutenberg: a PDF on this box (readable by root)
+    #   pictures   for a pdf: "pdf" (default) = its own pages are the pictures,
+    #              one story page per PDF page (picture books); "paint" = a
+    #              text-only ebook, split into short pages and painted
+    #   pages      for a pdf: which PDF pages, e.g. "3-28" (skip covers, notes)
+    #   title, author   for a pdf: if its own metadata is missing or wrong
     # Read a book yourself before adding it: old children's books can have
     # frightening or dated passages. You can also edit a book's text before
     # its pictures are painted (`storybook edit <name>`).
@@ -197,6 +203,8 @@
       mrs-tittlemouse   = { gutenberg = 17089; };  # Potter. Very gentle.
       two-bad-mice      = { gutenberg = 45264; };  # Potter. Gentle mischief.
       jeremy-fisher     = { gutenberg = 15077; };  # Potter. A big fish nearly catches him.
+      # One of your own PDFs, e.g.:
+      # gruffalo = { pdf = "/home/eric/books/gruffalo.pdf"; pages = "2-30"; };
       # Left out on purpose (more frightening for a five-year-old):
       #   Jemima Puddle-Duck 14814 (a fox plans to eat her), Squirrel Nutkin
       #   14872, Mr. Tod 19805, Samuel Whiskers 15575, The Velveteen Rabbit
