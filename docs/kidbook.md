@@ -17,13 +17,12 @@ llama (Open WebUI, served tailnet-only over HTTPS).
 ## What she gets
 
 - **Auto-login**, no password, no admin rights.
-- **The dock** (bottom, LaserWave colours, Andika, a typeface made for children
-  learning to read): one picture-and-word button for everything made for her:
-  **🦉 Tutor**, **📖 Stories**, **🔢 Maths**, **📔 Diary** (tutor modes on llama),
-  **🎨 Paint** (Tux Paint), **🧩 Games** (GCompris) and **✏️ Sketch** (see
-  [Sketch and the Wacom tablet](#sketch-and-the-wacom-tablet)). Clicking one brings it
-  up. The tutor modes share one Firefox window, and a button loads its page
-  there, so she never sees tabs.
+- **The dock** (bottom, LaserWave colours): one row of big picture tiles, one
+  for everything made for her, with no words (she can't read yet): 🦉 Tutor,
+  📖 Stories, 🔢 Maths, 📔 Diary, 🔤 Letters, 🎤 Show and tell, 🎹 Music, 🐢 Code, ⌨️ Keys, 🎨 Paint, ✏️ Sketch,
+  🧩 Games, and the rest as they arrive. Clicking one brings it up. The tutor
+  modes share one Firefox window, and a tile loads its page there, so she
+  never sees tabs.
 - **The top bar** (slim): the day and time, which is also a button that opens
   the clock and calendar app on llama, plus 🔉 / 🔊 volume and 🔅 / 🔆
   brightness with five-block bars, and the battery. "🚫 no wifi" appears only
@@ -208,11 +207,11 @@ on the Mac once.)
 
 ## Changing things
 
-- **Add a button:** one entry in `dockApps` in
+- **Add a tile:** one entry in `dockApps` in
   `modules/kid-desktop/default.nix`. It holds the id (`kid-open <id>`), the
-  emoji, the word, a colour, and how to open it: `web URL` for a page on llama,
-  or `raise CLASS || exec CMD` for an app. With six buttons the dock leaves
-  room for about two more on the 15-inch and one on a 13-inch.
+  emoji, a name for grown-ups, a colour, and how to open it: `web URL` for a
+  page on llama, or `raise CLASS || exec CMD` for an app. The row holds about
+  14 tiles on the 15-inch and 12 on a 13-inch.
 - **Keys:** `modules/kid-desktop/xmonad.hs`.
 - **Let her browse more:** `browser.allowedSites`, or `browser.lockToTutor = false`.
 - **Wi-Fi drops:** set `wifiDriver = "wl"` (Broadcom's closed driver). It is

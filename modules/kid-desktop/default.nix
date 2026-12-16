@@ -1,8 +1,8 @@
 # Child's desktop for kidbook: llama-box's XMonad + Xmobar in LaserWave
 # colours, but with
 #   - automatic login, one full-screen app at a time, no stray hotkeys
-#   - a tall clickable dock at the bottom (xmobar): big picture buttons
-#     with words, one per thing made for her (`dockApps`)
+#   - a clickable dock at the bottom (xmobar): one row of big picture
+#     tiles, one per thing made for her (`dockApps`)
 #   - a slim top bar: the clock (a button to the clock and calendar),
 #     volume and brightness buttons with bars, battery, Wi-Fi
 #   - Firefox locked to the tutor, with the microphone and autoplay
@@ -45,7 +45,8 @@ let
   # ----------------------------------------------------------- dock apps
   # Everything made for her gets a button here, in dock order.
   #   id      `kid-open <id>` (also what the xmonad keys and scripts call)
-  #   emoji   the picture; label  the word under her finger
+  #   emoji   the picture, which is all the dock shows (she can't read yet)
+  #   label   its name, for grown-ups (comments, docs)
   #   colour  the button's underline
   #   run     shell code that shows the app: `web URL` or `raise CLASS || exec CMD`
   # Web pages all share ONE kiosk Firefox window: a button loads its page
@@ -55,6 +56,16 @@ let
     { id = "stories"; emoji = "📖"; label = "Stories"; colour = c.yellow; run = web (tutorMode "storytime"); }
     { id = "maths";   emoji = "🔢"; label = "Maths";   colour = c.blue;   run = web (tutorMode "maths"); }
     { id = "diary";   emoji = "📔"; label = "Diary";   colour = c.purple; run = web (tutorMode "journal"); }
+    # Letters & Sounds: trace letters with the pen, hear them, build words.
+    { id = "letters"; emoji = "🔤"; label = "Letters"; colour = c.blue;   run = web "${tutorOrigin}/letters/"; }
+    # Show and tell: she talks about a drawing; it becomes a diary page.
+    { id = "showtell"; emoji = "🎤"; label = "Show";   colour = c.mint;   run = web (tutorMode "showtell"); }
+    # Music Time: piano, copy-the-tune and rhythm games, served by llama.
+    { id = "music";   emoji = "🎹"; label = "Music";   colour = c.yellow; run = web "${tutorOrigin}/music/"; }
+    # Turtle Code: steer a turtle with picture blocks.
+    { id = "turtle";  emoji = "🐢"; label = "Code";    colour = c.mint;   run = web "${tutorOrigin}/turtle/"; }
+    # Keyboard & Mouse Games: find the letter, pop the balloon.
+    { id = "keys";    emoji = "⌨️"; label = "Keys";    colour = c.purple; run = web "${tutorOrigin}/games/"; }
     { id = "paint";   emoji = "🎨"; label = "Paint";   colour = c.mint;
       run = "raise tuxpaint || exec ${pkgs.tuxpaint}/bin/tuxpaint --fullscreen --native"; }
     { id = "games";   emoji = "🧩"; label = "Games";   colour = c.pink;
@@ -155,17 +166,21 @@ let
   button = cmd: emoji: word: colour:
     "<action=`${cmd}` button=1><box type=Bottom width=6 color=${colour}>"
     + "<fc=${c.fg},${c.bgAlt}:0>  <fn=1>${emoji}</fn> ${word}  </fc></box></action>";
+  # A dock tile: just the picture on a pill with a coloured underline.
+  tile = cmd: emoji: colour:
+    "<action=`${cmd}` button=1><box type=Bottom width=6 color=${colour}>"
+    + "<fc=${c.fg},${c.bgAlt}:0>  <fn=1>${emoji}</fn>  </fc></box></action>";
   # An icon-only button (volume and brightness).
   iconButton = cmd: emoji:
     "<action=`${cmd}` button=1><fn=1>${emoji}</fn></action>";
 
   open = "${kidOpen}/bin/kid-open";
   dockButtons = lib.concatMapStringsSep "  "
-    (a: button "${open} ${a.id}" a.emoji a.label a.colour) dockApps;
+    (a: tile "${open} ${a.id}" a.emoji a.colour) dockApps;
   vol = "${kidVolume}/bin/kid-volume";
   bri = "${kidBrightness}/bin/kid-brightness";
 
-  # Bottom: the dock, app buttons only, centred.
+  # Bottom: the dock, one row of picture tiles, centred.
   dockrc = pkgs.writeText "xmobarrc" ''
     Config { font = "Andika Bold 18"
            , additionalFonts = [ "Noto Color Emoji 18" ]
