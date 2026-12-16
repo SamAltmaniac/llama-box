@@ -264,6 +264,22 @@
     };
   };
 
+  # Maths Time (modules/maths, README "Maths Time"): a maths game next to the
+  # tutor. Counting, adding, take away, what comes next, which has more,
+  # shapes and patterns, with pictures and spoken questions. Every question
+  # and answer is made and checked by code, not by the LLM.
+  maths = {
+    enable = true;
+
+    # Name shown in the tutor's sidebar and model picker.
+    name = "Maths Time";
+
+    # Where every activity starts: 1 = numbers to 5, 2 = to 10, 3 = to 20.
+    # It moves up after 4 right first time in a row and down after 2 misses,
+    # but only within one chat: a new chat starts here again.
+    startLevel = 1;
+  };
+  
   # Diary (modules/journal, README "Diary"): "My Diary" next to the tutor.
   # She tells it about her day by talking; it writes her words down under
   # today's date, asks one question to help her remember more, and reads a
