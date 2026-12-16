@@ -12,6 +12,10 @@ in
     ../../modules/remote-access.nix
     ../../modules/monitoring
     ../../modules/model-storage.nix
+    ../../modules/tutor
+    ../../modules/stories
+    ../../modules/maths
+    ../../modules/journal
     ../../modules/agents.nix
   ];
 

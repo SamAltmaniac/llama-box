@@ -36,6 +36,9 @@ modules/desktop/        XMonad, Xmobar, Rofi, Ghostty, Firefox (LaserWave, Iosev
 modules/remote-access.nix  Tailscale + Funnel/serve for llama-server and Grafana
 modules/monitoring/     Prometheus, GPU/node exporters, Grafana + dashboard
 modules/model-storage.nix  optional RAID 0 SATA SSD array for /opt/models
+modules/tutor/          Open WebUI "Learning Buddy" for a child, with local speech
+modules/maths/          "Maths Time": a maths game next to the tutor, checked by code
+modules/journal/        "My Diary" next to the tutor, and the `diary` command
 modules/agents.nix      coding-agent CLIs from numtide/llm-agents.nix
 hosts/kidbook/           a child's laptop (2012 Retina MacBook Pro) for the voice tutor
 modules/kid-desktop/     its XMonad + clickable dock + locked Firefox; see docs/kidbook.md
@@ -252,6 +255,213 @@ You can change it in Grafana afterwards. It's only used to create the account on
 
 The Prometheus scrape and Grafana ports are LAN/localhost only. Only Grafana's login page is reachable remotely.
 
+## Tutor (a learning buddy for a child)
+
+Open WebUI in front of llama-server, set up for a five-year-old: one locked model, the **Learning Buddy**, that answers with examples, ends every answer with three things to find out next, and keeps to child-appropriate topics. She can talk to it and it talks back. Speech never leaves the box:
+
+| | What | Where it runs |
+|---|---|---|
+| Chat | Open WebUI, `127.0.0.1:8090` | CPU, ~1 GB RAM |
+| Her voice → text | Whisper `small.en` (faster-whisper, inside Open WebUI) | CPU |
+| Answers → voice | Kokoro 82M, `127.0.0.1:8880` | CPU |
+| Thinking | llama-server, the current `llm.model` | the GPUs, as usual |
+
+**URL:** `https://llama.<tailnet>.ts.net:4443`, on your own Tailscale devices only. Browsers only allow the microphone over HTTPS, so there's no plain LAN address. Port 4443 is one Funnel can't publish, so it can't be made public by mistake.
+
+Settings are in `settings.nix` → `tutor` (port, voice, speed, temperature, thinking on/off, Whisper model, starter questions). The prompt is `modules/tutor/system-prompt.txt`. **Her name is not in this repo.** The prompt uses `{{USER_NAME}}`, which Open WebUI fills in from the name on her account.
+
+### First-time setup
+
+1. Rebuild. The first build compiles Open WebUI from source, because its licence keeps it out of the NixOS binary cache, so it takes a while.
+2. Kokoro downloads its model (~330 MB) on first start. Wait for `listening`:
+   ```fish
+   journalctl -fu kokoro-tts
+   ```
+3. Publish it on the tailnet and check that `:4443` is listed:
+   ```fish
+   sudo systemctl restart llama-tailscale-expose
+   tailscale serve status
+   ```
+4. On your own device, open `https://llama.<tailnet>.ts.net:4443` and **sign up**. The first account becomes the admin, and sign-up closes after it.
+5. Create her account: profile picture (bottom left) → **Admin Panel** → **Users** → **Add User**. Put her first name as the name, since the tutor calls her by it. Any made-up email works as her login (e.g. `name@home.lan`). Set the role to **user**.
+6. Apply the tutor to both accounts:
+   ```fish
+   sudo systemctl restart open-webui
+   journalctl -u open-webui -b | grep tutor-sync   # "updated model 'tutor'", "read-aloud on ... for <her name>"
+   ```
+7. On her computer: sign in to Tailscale with your account, open the URL, sign in as her and allow the microphone.
+
+Run step 6 again whenever you add another child's account.
+
+### Using it
+
+- **Microphone button:** she says a question, it's typed for her, and she presses send.
+- **Waveform button (voice mode):** a hands-free conversation. She talks and it answers out loud, back and forth.
+- Answers are read aloud automatically on her account. The speaker button under an answer replays it.
+
+### What's locked
+
+- Her account sees only the Learning Buddy. llama-server's own model is hidden from the picker and carries the same prompt, so even a `?models=` link gets the tutor.
+- She can't see or change the prompt or parameters. She can't upload files, search the web, make images, run code, use temporary (unsaved) chats, or delete chats.
+- You can read her chats: **Admin Panel** → **Users** → the **Chats** button on her row.
+- Open WebUI's settings come from `modules/tutor/default.nix` on every start (`ENABLE_PERSISTENT_CONFIG=False`). Changes made in its admin panel last until the next restart, so make lasting ones in the repo.
+
+The tutor preset is written into Open WebUI's database before each start by `modules/tutor/sync-preset.py`. It needs an admin account to own it, which is why step 6 comes after signing up. llama-server now runs with `--alias <llm.model>`, so `/v1/models` names the model `qwen4-35b` (or whichever profile you run) instead of a file path. The preset is built on that name and follows `llm.model` when you switch models.
+
+**Limits.** A small local model will sometimes get facts wrong, so sit with her for the first sessions. Whisper and Kokoro share the CPU with any MoE experts llama-server keeps in RAM, so a long spoken answer can slow generation a little. Whisper downloads its model the first time she uses the microphone. `base.en` is faster than `small.en` if that first reply feels slow.
+
+## Story time (picture books in the tutor)
+
+**Story Time** sits next to the Learning Buddy in her sidebar. It reads picture books to her, helps her practise reading them herself, and can open your PDFs and videos on her laptop. She says "read me Peter Rabbit" and it shows the first page with its picture and reads it aloud. "Next" (or "yes", "more") turns the page, "back" and "again" do what they say, and any other question ("why did Peter lose his shoes?") gets a short answer from the tutor about the pages read so far, without spoilers. After the last page it asks her three questions about the story.
+
+Books are **prepared ahead** by you, never on the fly: the text is downloaded, split into short pages, and a picture is painted for every page. You look through the whole book and approve it, and only then does she see it. Reading uses no extra GPU memory and works without the internet.
+
+### Choosing books
+
+Only books in `settings.nix` → `stories.books` can be prepared. Each is a [Project Gutenberg](https://www.gutenberg.org) ebook number, with optional `start`/`end` lines to take one story out of a collection. The starting list is seven of the gentler Beatrix Potter tales, with a note on each. Read a book before adding it: old children's books can be frightening or dated in ways a picture-book cover doesn't show.
+
+**Your own PDFs** work too: give a book `pdf = "/path/to/book.pdf";` instead of a Gutenberg number. For a picture book (the default, `pictures = "pdf"`), each PDF page becomes a story page and the page itself is the picture, so nothing is painted. Its words are read aloud, and scanned pages are read with OCR (tesseract). Use `pages = "2-30"` to skip covers and notes. A text-only ebook takes `pictures = "paint"` and is split and painted like a Gutenberg book. PDFs are for her own use on this box: Story Time only serves them on your tailnet.
+
+### Preparing a book
+
+```fish
+storybook list                     # the allow-list and how far each book is
+storybook make peter-rabbit        # add + plan + paint (asks for your sudo password)
+storybook review peter-rabbit      # look through it (link below)
+storybook approve peter-rabbit     # now it's in Story Time
+```
+
+What each step does, if you'd rather go one at a time:
+
+| Step | What happens |
+|---|---|
+| `storybook add NAME` | Downloads the text, removes Gutenberg's header, footer and notes, and splits it into pages of about `wordsPerPage` words at sentence ends. |
+| `storybook edit NAME` | Opens the pages in `$EDITOR`. Cut a scary sentence, fix a title page that slipped in, merge or split pages. Later steps only redo the pages you changed. In a PDF picture book each block is one PDF page, so fix words but keep the number of blocks. A block with just `-` is shown without being read. |
+| `storybook plan NAME` | The LLM (llama-server, so it must be running) reads the book and fixes each character's look, so they're drawn the same on every page. For each page it describes one calm picture, choosing a safe moment if the page is frightening, and **marks pages for you to check** if the text is frightening, violent, about death, very sad, or has dated or unkind words. |
+| `storybook paint NAME` | Paints the pages that need a picture (see below). For a PDF picture book it renders the PDF's pages instead. |
+| `storybook review NAME` | Writes a review page with every page, its picture and the planner's notes. Marked pages are highlighted. Open it on this box (`firefox /var/lib/storybook/books/NAME/review.html`), or from your own devices at the `https://llama.<tailnet>.ts.net:4445/review.html` link it prints, which lasts until you press Ctrl-C. |
+| `storybook redo NAME PAGE` | Paints one page again with a new seed. Add `--scene "..."` to describe the picture yourself. |
+| `storybook approve NAME` | Copies the book into Story Time. `storybook unpublish NAME` takes it out again. |
+
+New books show up as starter buttons in Story Time after `sudo systemctl restart open-webui`. Before that she can still ask for them by name.
+
+### Painting: local or cloud
+
+`stories.images.backend` picks where pictures are painted.
+
+- **`"local"`** (default): [FLUX.2 \[klein\] 4B](https://huggingface.co/black-forest-labs/FLUX.2-klein-4B) (Apache 2.0, 4 steps) run by [stable-diffusion.cpp](https://github.com/leejet/stable-diffusion.cpp) on the 5070. Both cards are full with the LLM, so **`storybook paint` stops llama-server while it paints and starts it again afterwards**: the tutor is unavailable for those few minutes, so paint when she isn't using it. The first run downloads about 9 GB into `<llm.modelDir>/storybook/` (the 4B model in Q8_0, its Qwen3 4B text encoder and the FLUX.2 VAE). Expected speed, an estimate not yet measured on this box: about 5 to 10 seconds a picture at 1024×768, plus about a minute to load the painter and then llama-server again. So a 15-page Potter tale takes roughly 3 to 5 minutes. `paint` prints the real time per page.
+- **`"cloud"`**: any OpenAI-style `/v1/images/generations` API, set in `stories.images.cloud` (endpoint, model name). Put the key on the box, never in this repo: `sudo install -m 600 /dev/stdin /var/lib/storybook/image-api-key`, paste it, then Ctrl-D. Only the picture descriptions leave the box. llama-server keeps running. Check the provider's current model names and sizes. OpenAI's landscape size is `1536x1024`, set it in `stories.images.size`.
+
+Every picture starts with `stories.images.style` (soft watercolour picture-book style, no text), so change the look there. The pictures are as safe as the descriptions and the model make them, and your review is the real check: nothing reaches her until you approve it.
+
+### Reading practice (paced reader)
+
+"Let's practise reading", "let me read" or "read with me" switches Story Time to practice on the book she's reading, from the page she's on. With one book ready it starts on that one, otherwise it asks which.
+
+1. It shows one short line in big letters (a whole sentence, or a part of up to 8 words), with the page's picture, and reads it slowly, one word at a time.
+2. She reads the line back into the microphone.
+3. If she got (nearly) all of it, she gets praise and the next line. If not, it helps with up to two words she missed: big words are sounded out in chunks ("gar... den... garden!"), short ones are said for her to repeat. Then she has another go. After a second try they read it together and move on.
+
+"Again" repeats the line, "skip" or "too hard" moves on, and "stop practising" goes back to normal reading on the same page. Practice works with the chat books, not yet with PDFs open in Zathura.
+
+**Limits.** Her reading is checked from Whisper's transcript, and Whisper sometimes hears the right word when she said something close. So the check is generous, and it doesn't replace sitting with her. Voice mode (the waveform button) makes it hands-free: she reads, and it answers.
+
+### On her laptop: PDFs in Zathura, videos in mpv
+
+Story Time can also open things on her laptop (kidbook). It uses a small helper there, `modules/kid-remote`, which can only open files in two folders you fill: `/srv/kid-library/books/*.pdf` and `/srv/kid-library/videos/*`. The file name is the title, so `the-gruffalo.pdf` becomes "The Gruffalo". There's no review step for these, because you chose the files.
+
+- "Read the Gruffalo": the PDF opens in Zathura, full screen, one page at a time, and Story Time reads that page's words aloud. Scanned pages are read with OCR. "Next", "back", "again", "start again" and "stop" work the same as in the chat, and so do questions about the story.
+- "Watch dino dance": the video plays full screen in mpv. "Pause", "keep playing" and "stop" control it.
+- "Which stories do you have?" lists the chat books, the PDFs and the videos.
+
+The helper listens on port 7655 over Tailscale only, since the laptop's firewall trusts only `tailscale0`, and every request needs its token. It has no way to run anything else. Setup:
+
+1. On the laptop, enable it (in the kidbook host config) and rebuild:
+   ```nix
+   imports = [ ../../modules/kid-remote ];
+   services.kid-remote = { enable = true; user = "kid"; parent = "eric"; };
+   ```
+2. Copy the token it made over to llama, then restart the tutor:
+   ```fish
+   ssh kidbook sudo cat /var/lib/kid-remote/token | sudo install -m 600 /dev/stdin /var/lib/storybook/laptop-token
+   sudo systemctl restart open-webui
+   ```
+3. Put files in place from llama:
+   ```fish
+   scp ~/books/the-gruffalo.pdf kidbook:/srv/kid-library/books/
+   ```
+
+`stories.laptop.url` in `settings.nix` is the laptop's address (MagicDNS name `kidbook`). Set `laptop = null` to turn this off. If the laptop is off or asleep, Story Time carries on with the chat books.
+
+### How it fits together
+
+| Part | Where |
+|---|---|
+| `storybook` command | `modules/stories/storybook.py`. Runs as root (it reads llama-server's key and stops/starts it). Books are kept in `/var/lib/storybook/books/` |
+| Approved books | `/var/lib/storybook/public/NAME/` (`book.json` + `pNN.webp`), served by Tailscale at `https://llama.<tailnet>.ts.net:4443/stories/`, the tutor's own address, tailnet only |
+| Story Time reader | `modules/stories/story-time.py`, an Open WebUI pipe that `sync-stories.py` installs before every start, with the tutor's prompt plus story rules. It also pins the tutor and Story Time in her sidebar. Edit it in the repo, not in the admin panel. |
+
+## Maths Time (a maths game in the tutor)
+
+**Maths Time** sits in her sidebar next to the Learning Buddy and Story Time. She taps a starter button or just says what she'd like ("let's count", "take away", "surprise me"), and it shows a picture and asks out loud: *"3 ducks are in the pond. 2 more swim over. How many ducks are there now?"* She answers by voice or by typing.
+
+| Activity | Level 1 | Level 2 | Level 3 |
+|---|---|---|---|
+| Counting (how many frogs?) | 1 to 5 | 3 to 10 | 6 to 20, in rows of ten |
+| Adding (some more come along) | to 5 | to 10 | to 20 |
+| Take away (some go away) | from 5 | from 10 | from 20 |
+| What comes next | after, to 10 | before and after, to 10 | to 20 |
+| Which has more | pictures to 5 | pictures to 10 | numbers to 20 |
+| Shapes | corners and sides of a triangle, square, star | adds the circle | several shapes at once |
+| Patterns | red, blue, red, blue | AAB and ABB | ABC and AABB |
+
+- **Right:** praise, then the reason with the counting she can copy ("Start at 3 and count on 2 more: four, five. 3 and 2 make 5."), then the next one.
+- **Wrong:** "Good try! Not quite", a clue (for take away, the ones that went are crossed out), and the same question again. Wrong a second time, they work it out together and move on. Saying "help" or "I don't know" gives the clue too.
+- **Level:** every activity starts at `settings.nix` → `maths.startLevel`. Four right first time in a row moves up a level, two worked-out answers in a row move down, and she can say "harder" or "easier".
+- **Exploring:** every few questions there's something to try at home ("Line up 5 grapes, eat 1, and count how many are left"). After five questions she's offered three related things to do next. Saying "stop" or "bye" ends with her score and three things to try with a grown-up.
+
+**Why the sums are done by code.** Language models are unreliable at arithmetic and at counting things in a picture, and a tutor that's confidently wrong about 3 + 2 does harm. So the questions, answers, checking, clues and explanations all come from `modules/maths/maths-time.py`, plain Python, and the pictures are drawn from the same numbers the answer is worked out from. The LLM is only asked when she says something that isn't an answer ("why is zero nothing?"). It gets the tutor's prompt plus "don't do sums or counting", and if its reply still states a sum or number fact that's wrong ("two and two make five", "a triangle has four sides"), the reply is replaced with "Let's ask Dad about it later". That check catches facts said the way you'd say them to a child, not every possible wording, so the model is told not to do sums at all as well.
+
+**Pictures** are emoji, which Open WebUI leaves out when it reads an answer aloud: the screen shows the ducks, the voice only asks the question. The laptop has Noto Color Emoji for them.
+
+**Setup:** nothing beyond the tutor's. After the rebuild, `sudo systemctl restart open-webui` installs it and pins it in her sidebar (`journalctl -u open-webui -b | grep maths-sync`).
+
+**Testing the game without the box:**
+```fish
+python3 -I modules/maths/test_maths_time.py
+```
+It generates thousands of questions at every level and checks each answer against what its picture shows, checks how answers are heard ("fife", "for", "it's seven"), and plays through whole games with a stand-in for the LLM.
+
+**Limits.** Whisper has to hear her answer as a number, and a small child's "four" can come out as "for" or "fore". Those are accepted when they're the whole answer. If it mishears, she can tap the answer in instead. Her level and score live in the chat itself, so a new chat starts at `startLevel` again. You can read her answers like any other chat (Admin Panel → Users → Chats).
+## Diary (her own diary in the tutor)
+
+**My Diary** sits next to the Learning Buddy and Story Time in her sidebar. She tells it about her day by talking, the same way she talks to the tutor. It writes down what she says under today's date, says it back to her warmly (sometimes naming the feeling, "that sounds exciting!", so she learns the word), and asks one question to help her remember more: who was there, what it looked or sounded like, what the best bit was.
+
+When she says **"read my diary"**, **"what did I do yesterday?"** or **"read Monday"**, it reads that day back as a short diary page in her own voice: *"Today I went to the park with Mum and Dad. We saw a big fluffy dog."* The local LLM writes the page from her words only, without adding anything she didn't say, and keeps it until she adds more that day. She can also ask "when did I go to the beach?" (answered from the last `daysBack` days) or "which days are in my diary?". Saying "hello" tells her today's date.
+
+Settings are in `settings.nix` → `journal` (name, how far back she can ask, starter buttons). It uses the tutor's prompt for its content rules, so the same limits apply, and its voice and model.
+
+### What you can see
+
+Everything in her diary is readable by you, and the diary tells her so honestly if she asks whether it's secret ("Dad can read it too"). On the box:
+
+```fish
+diary                    # every day in her diary; ! marks a day with a word like hurt, scared, sad or secret
+diary show               # today: the diary page and everything she said, with times
+diary show yesterday     # or a weekday, or 2026-12-16
+diary forget 2026-12-16  # remove a day (asks first)
+```
+
+The `!` mark is a simple word list, not a judgement: it only says "have a look at this one". If she says something that sounds sad, scary or unsafe, the diary is gentle with her and tells her to go and find you or another grown-up she trusts. It doesn't ask her for details.
+
+Her diary chats are also kept in Open WebUI like her tutor chats (**Admin Panel** → **Users** → **Chats**), and she can't delete them.
+
+### Where it's kept
+
+`/var/lib/open-webui/data/journal/<her account id>/<date>.json`, one small file per day, on this box only. Nothing goes to the internet. Dates follow the box's time zone (`settings.timeZone`). It's in Open WebUI's state directory, so it goes wherever you back that up.
+
+The diary is an Open WebUI pipe (`modules/journal/diary.py`), installed before every start by `modules/journal/sync-journal.py`, like Story Time. After the first switch, `sudo systemctl restart open-webui` pins it in her sidebar (it's done for every non-admin account).
+
 ## Desktop (local display on the 5070)
 
 XMonad with Xmobar, Rofi, Ghostty and Firefox, in the [LaserWave](https://github.com/Jaredk3nt/laserwave) colour scheme with Iosevka Nerd Font. It also installs Zathura (MuPDF PDF backend, LaserWave colours, the default PDF viewer), Emacs, Neovim, Zed (command `zeditor`), the Yazi file manager (run `y` in fish; it leaves you in the directory you quit in), and fish as your login shell. Everything lives in `modules/desktop/`:
@@ -284,9 +494,11 @@ Keys (Super = the Windows key):
 | `Super+q` | restart xmonad into the latest build (after `nixos-rebuild switch`) |
 | `Super+Shift+q` | log out |
 
-The bar shows workspaces, layout and window title on the left. On the right it shows llama-server status (● running / ○ stopped), storage link health, each card's utilisation and VRAM, CPU, memory, and the date.
+The bar shows workspaces, layout and window title on the left. On the right it shows llama-server status (● running / ○ stopped), storage link health, each card's utilisation and VRAM, CPU, memory, Canberra weather, and the date, with a `|` between sections.
 
 Storage link health reads like `chipset 8.0 GT/s x4  sata ● ● ● ●` and refreshes every minute. The first part is the CPU-to-chipset PCIe link that carries all four SATA ports; it turns red if it is not at 8 GT/s (Gen3), for example after a BIOS reset undoes the forced Gen3 setting, which cuts the model array to about a third of its speed. Then there is one dot per SATA drive, in the order of `settings.sataDrives` (840, 850, 860, 870), found by model in `/dev/disk/by-id` so the order never depends on `sdX` letters. A mint ● is a drive linked at 6.0 Gbps and in sync in the md array. A red ● is a drive that is there but on a slower link or not in an assembled array, and a red ○ is a drive that isn't detected. Any drive that isn't mint is also named after the dots with the reason: `840 3.0G` (slow link), `840 down` (link down), `840 raid` (not in the array) or `840 off` (missing). For example, `sata ● ○ ● ●  850 off`.
+
+Weather reads like `󰖕 21° 12/27 󰖗 0.4mm 30%  ⚠ Severe Thunderstorm +1`: today's forecast icon, the latest temperature at Canberra Airport, today's forecast min/max, rain since 9 am, today's chance of rain, then any current ACT warnings in red (the first one named, `+N` for the rest). Clicking it opens BOM's Canberra forecast page. It comes from the Bureau of Meteorology's anonymous FTP feeds (observations IDN60920, précis forecasts IDN11060, ACT warnings IDZ00061), not BOM's JSON app API, which started refusing scripts in December 2026. The bar checks every minute, but each file is only downloaded when the cached copy is older than 10 minutes (observations, warnings) or an hour (forecast), and a failed download waits 5 minutes before retrying. Offline it keeps showing the last data, greyed with a `?` after two hours, or `wx offline` if it has never downloaded anything. The cache is in `~/.cache/xmobar-weather/`. Station, forecast area and feeds are in `settings.weather`; set it to `null` to hide the weather.
 
 After changing anything in `modules/desktop/`, run `nixos-rebuild switch`, then:
 - **xmonad.hs:** press `Super+q`.
