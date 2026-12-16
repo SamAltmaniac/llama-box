@@ -15,6 +15,7 @@ in
     ../../modules/tutor
     ../../modules/stories
     ../../modules/maths
+    ../../modules/journal
     ../../modules/agents.nix
   ];
 
