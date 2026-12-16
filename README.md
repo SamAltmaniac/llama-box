@@ -36,6 +36,8 @@ modules/desktop/        XMonad, Xmobar, Rofi, Ghostty, Firefox (LaserWave, Iosev
 modules/remote-access.nix  Tailscale + Funnel/serve for llama-server and Grafana
 modules/monitoring/     Prometheus, GPU/node exporters, Grafana + dashboard
 modules/model-storage.nix  optional RAID 0 SATA SSD array for /opt/models
+hosts/kidbook/           a child's laptop (2012 Retina MacBook Pro) for the voice tutor
+modules/kid-desktop/     its XMonad + clickable dock + locked Firefox; see docs/kidbook.md
 ```
 
 ## 0. BIOS / UEFI

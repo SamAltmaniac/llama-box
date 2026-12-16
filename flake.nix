@@ -34,5 +34,29 @@
           ./hosts/llama
         ];
       };
+
+      # A child's laptop (2012 Retina MacBook Pro) for the voice tutor on
+      # llama. Its own settings file; see docs/kidbook.md.
+      nixosConfigurations.kidbook = nixpkgs.lib.nixosSystem {
+        inherit system;
+        specialArgs = {
+          inherit inputs;
+          settings = import ./hosts/kidbook/settings.nix;
+        };
+        modules = [
+          disko.nixosModules.disko
+          ./hosts/kidbook
+        ];
+      };
+
+      # Installer USB for kidbook with working Wi-Fi (the stock ISO lacks the
+      # Broadcom firmware, and the Mac has no Ethernet port). Build on llama:
+      #   nix build .#kidbook-installer
+      nixosConfigurations.kidbook-installer = nixpkgs.lib.nixosSystem {
+        inherit system;
+        modules = [ ./hosts/kidbook/installer.nix ];
+      };
+      packages.${system}.kidbook-installer =
+        self.nixosConfigurations.kidbook-installer.config.system.build.isoImage;
     };
 }
