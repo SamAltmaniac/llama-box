@@ -17,7 +17,8 @@ llama (Open WebUI, served tailnet-only over HTTPS).
 
 - **Auto-login**, no password, no admin rights.
 - **The dock** (bottom, LaserWave colours, Andika, a typeface made for children
-  learning to read): picture-and-word buttons **🦉 Tutor**, **🎨 Paint** (Tux
+  learning to read): picture-and-word buttons **🦉 Tutor**, **📖 Stories** (the tutor's
+  `storytime` preset, from the story-time PR), **🎨 Paint** (Tux
   Paint) and **🧩 Games** (GCompris). Clicking one brings that app up, starting
   it if needed. On the right: 🔉 / 🔊 volume with a five-block bar, 🔅 / 🔆
   brightness with a bar, battery, and the time. "🚫 no wifi" appears only when
@@ -165,8 +166,9 @@ nixos-rebuild switch --flake .#kidbook --target-host eric@kidbook --sudo --ask-s
 ## Changing things
 
 - **Dock buttons, colours, sizes:** `dockrc` and `button` in
-  `modules/kid-desktop/default.nix`. On the 13-inch (2560 px wide) the dock is
-  close to full, so remove a button before adding one.
+  `modules/kid-desktop/default.nix`. With four app buttons the dock fills
+  the 15-inch (2880 px). On a 13-inch (2560 px) the clock gets cut off, so
+  drop a button there.
 - **Apps behind the buttons:** `kid-open` in the same file. Raising works by
   window class via `wmctrl`.
 - **Keys:** `modules/kid-desktop/xmonad.hs`.
