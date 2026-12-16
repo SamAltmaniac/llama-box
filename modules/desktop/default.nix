@@ -20,6 +20,8 @@ let
           END { if (NR) printf "<fc=#b381c5>gpu</fc> %s", out }'
   '';
 
+  # "● llm :8080": green while llama-server runs, grey when stopped. The port
+  # comes from settings.llm.port, the same value llama-server is started with.
   llmStatus = pkgs.writeShellScript "xmobar-llm" ''
     dot() {
       if ${pkgs.systemd}/bin/systemctl is-active --quiet "$1"; then
@@ -28,7 +30,7 @@ let
         printf '<fc=#91889b>○ %s</fc>' "$2"
       fi
     }
-    dot llama-server.service llm
+    dot llama-server.service "llm :${toString settings.llm.port}"
   '';
 
   # Storage link health, e.g. "chipset 8.0 GT/s x4  sata ● ● ● ●".
