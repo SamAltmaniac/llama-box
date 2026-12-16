@@ -20,7 +20,8 @@ llama (Open WebUI, served tailnet-only over HTTPS).
 - **The dock** (bottom, LaserWave colours, Andika, a typeface made for children
   learning to read): one picture-and-word button for everything made for her:
   **🦉 Tutor**, **📖 Stories**, **🔢 Maths**, **📔 Diary** (tutor modes on llama),
-  **🎨 Paint** (Tux Paint) and **🧩 Games** (GCompris). Clicking one brings it
+  **🎨 Paint** (Tux Paint), **🧩 Games** (GCompris) and **✏️ Sketch** (see
+  [Sketch and the Wacom tablet](#sketch-and-the-wacom-tablet)). Clicking one brings it
   up. The tutor modes share one Firefox window, and a button loads its page
   there, so she never sees tabs.
 - **The top bar** (slim): the day and time, which is also a button that opens
@@ -167,6 +168,43 @@ llama's key in `parent.sshKeys`):
 cd ~/llama-box
 nixos-rebuild switch --flake .#kidbook --target-host eric@kidbook --sudo --ask-sudo-password
 ```
+
+## Sketch and the Wacom tablet
+
+**✏️ Sketch** opens a white page with a row of big buttons along the top:
+eight colours, three pen sizes, a rubber, undo, ◀ page ▶ and a new page. With
+a Wacom pen, pressing harder draws a thicker line and the pen's rubber end
+rubs out. There is nothing to save or name: each page is written by itself to
+`~/Pictures/Sketchbook/page-<date>_<time>.png` a few seconds after each line,
+and when the page is turned or the app closes. It opens at her newest page.
+
+Why not just Tux Paint? Tux Paint is a busy toy box (stamps, magic tools,
+sounds), draws one fixed width whatever the pen pressure, and saving and
+opening go through its own picture chooser. Sketch is the plain pencil and
+paper next to it. It's a small Python/GTK 3 app in
+`modules/kid-desktop/sketchbook/` and needs no OpenGL.
+
+The tablet uses the Wacom X driver (`services.xserver.wacom.enable`), which
+covers every Intuos. Plug it in any time; no setup. Check what it is:
+
+```fish
+lsusb | grep -i wacom          # e.g. 056a:0374 = Intuos S (CTL-4100)
+xsetwacom --list devices       # in the grown-up terminal
+```
+
+Intuos "Pen & Touch" models also act as a big trackpad, which moves the
+pointer under her hand while she draws, so touch is off. Set
+`tablet.touch = true` in `settings.nix` to keep it.
+
+Copy her drawings to llama:
+
+```fish
+rsync -a eric@kidbook:/home/kid/Pictures/Sketchbook/ ~/Pictures/kidbook-sketches/
+```
+
+(`eric` can read `/home/kid` only with sudo; if rsync says permission denied,
+run `sudo chmod o+rx /home/kid /home/kid/Pictures /home/kid/Pictures/Sketchbook`
+on the Mac once.)
 
 ## Changing things
 

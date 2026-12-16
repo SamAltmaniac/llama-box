@@ -42,6 +42,13 @@
   # Lower it if she uses headphones.
   maxVolume = 1.0;
 
+  # Drawing tablet (Wacom Intuos or other Wacom) for the ✏️ Sketch app.
+  tablet = {
+    # Intuos "Pen & Touch" models also work as a big trackpad. Off by
+    # default so her hand doesn't move the pointer while she draws.
+    touch = false;
+  };
+
   # Wi-Fi driver for the BCM4331:
   #   "b43" - open kernel driver + Broadcom firmware (default)
   #   "wl"  - Broadcom's closed driver (broadcom-sta). Use only if b43 is

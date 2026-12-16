@@ -59,6 +59,9 @@ let
       run = "raise tuxpaint || exec ${pkgs.tuxpaint}/bin/tuxpaint --fullscreen --native"; }
     { id = "games";   emoji = "🧩"; label = "Games";   colour = c.pink;
       run = "raise gcompris || exec ${pkgs.gcompris}/bin/gcompris-qt"; }
+    # Plain pressure-sensitive drawing book for the Wacom pen: ./sketchbook
+    { id = "sketch";  emoji = "✏️"; label = "Sketch";  colour = c.blue;
+      run = "raise sketchbook || exec sketchbook"; }
   ];
   # Opened from the clock rather than a dock button.
   extraOpens = [
@@ -217,6 +220,8 @@ let
   '';
 in
 {
+  imports = [ ./sketchbook ];
+
   assertions = [{
     assertion = urlParts != null;
     message = "hosts/kidbook/settings.nix: tutorUrl must look like https://host[:port]/path";
