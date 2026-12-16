@@ -491,6 +491,33 @@ tailscale serve status        # :4443 lists /clock
 curl -s 'http://127.0.0.1:8095/speak?text=half%20past%20three' -o /tmp/t.mp3; and mpv /tmp/t.mp3
 ```
 
+## Turtle Code (a coding game for the tutor's user)
+
+A picture-block coding game next to the tutor, at `https://llama.<tailnet>.ts.net:4443/turtle/` (same address, tailnet-only). She builds a program from picture blocks, presses the green play button, and a turtle walks or draws it. Nothing needs reading or typing: every block is a picture, and the tutor's Kokoro voice explains each level, cheers, and gives hints. It's Logo's turtle in ScratchJr's form, so it grows into real Logo and Scratch once she reads.
+
+| World | What she learns |
+|---|---|
+| 🌼 Garden Walk | arrow blocks (up, right, down, left), a program is a list of steps, going round rocks, collecting stars |
+| 🐢 Turtle Turns | forward, turn left, turn right: turns depend on which way the turtle faces |
+| 🔁 Loop the Loop | the repeat block, with a limited number of slots so repeating pays off; a fix-the-bug level |
+| 🖍️ Draw with Turtle | the turtle's pen: lines, squares, stairs, the hop block, a letter T, a repeat inside a repeat |
+| ⭐ Spin Shapes | turn blocks drawn as pies (a third, a fifth, a sixth...): triangle, pentagon, hexagon, octagon, star, hexagon flower |
+| 🎨 Free Draw | every block and six pen colours, spoken ideas, **💾** to save pictures to **🖼️ My pictures**, and **📜** to show the program as real Logo (`repeat 4 [forward 50 right 90]`) |
+
+That's 39 levels. Each one opens when she solves the one before it. She taps a block to add it (or drags it into place), drags a block out of the bar or taps it and then ✖ to take it away, and uses **+** and **−** to change a repeat's number. A first miss says what happened ("Bonk! The turtle bumped into something") and marks the block where it went wrong. From the second miss the 💡 button pulses: it points at the block to fix, wiggles the block she needs next, and shows a see-through turtle where it should go. A level solved with the fewest blocks gets 🌟 instead of ⭐. The last level of each world ends with a spoken idea to explore away from the screen.
+
+**The model is not used here.** `web/game.js` holds the levels and decides what every block does, whether a level is solved and what the hint is. `test_turtle.js` checks every level at build time: the worked answer solves it within its block limit, and following the hints from an empty program always solves it. The build fails if a level is broken. `turtle-server.py` serves the page, keeps her progress and saved pictures in `/var/lib/turtle-code/progress.json` (plus a copy in her browser), logs each level she tries to `/var/lib/turtle-code/activity.jsonl` for the weekly note, and speaks the game's fixed sentences with Kokoro, caching them in `/var/lib/turtle-code/speech`.
+
+Settings are in `settings.nix` → `turtle` (`logoWords` for the 📜 button, `unlockAll` to open every level, `maxRepeat`). `?start=free`, `?start=loops` or `?start=walk4` open Free Draw, a world or a level directly. When the backups module (`modules/kid-backup`) is on llama, her progress file is backed up (`kid-backup restore turtle`). When the weekly note module (`modules/learning-note`) is on llama, it lists the levels she tried and solved.
+
+**Check it:**
+```fish
+systemctl status turtle-code
+tailscale serve status        # :4443 lists /turtle
+node modules/turtle/test_turtle.js   # in the repo: the level checks
+```
+Start her progress again with `sudo rm /var/lib/turtle-code/progress.json`. Also clear the site's data in her browser, or the browser's copy brings it back.
+
 ## Desktop (local display on the 5070)
 
 XMonad with Xmobar, Rofi, Ghostty and Firefox, in the [LaserWave](https://github.com/Jaredk3nt/laserwave) colour scheme with Iosevka Nerd Font. It also installs Zathura (MuPDF PDF backend, LaserWave colours, the default PDF viewer), Emacs, Neovim, Zed (command `zeditor`), the Yazi file manager (run `y` in fish; it leaves you in the directory you quit in), and fish as your login shell. Everything lives in `modules/desktop/`:
