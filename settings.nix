@@ -326,6 +326,25 @@
     ];
   };
 
+  # Turtle Code for her (modules/turtle): a coding game with picture blocks.
+  # She steers a turtle through garden mazes and draws shapes with arrow,
+  # turn, repeat and pen blocks, with the tutor's voice explaining and giving
+  # hints. Levels and hints are worked out by code, not the language model.
+  # Served at <tutor address>/turtle/. Needs tutor.enable.
+  turtle = {
+    enable = true;
+
+    # Free Draw's 📜 button shows her program as real Logo, for later.
+    logoWords = true;
+
+    # Open every level from the start (normally each one opens when she
+    # solves the one before it).
+    unlockAll = false;
+
+    # Highest number on a repeat block in the levels (Free Draw allows 36).
+    maxRepeat = 12;
+  };
+
   # Coding-agent CLIs from numtide's llm-agents.nix, by package name as listed
   # at https://numtide.github.io/llm-agents.nix/ . Add a name, rebuild.
   #   goose-cli  Block's goose agent (command: goose)
