@@ -240,7 +240,7 @@ class FakeLLM(BaseHTTPRequestHandler):
 
 
 def run(feed, llm_port=None, notes="notes"):
-    env = {**os.environ, "NOTES_DIR": str(TMP / notes), "WEBUI_DATA": str(DATA),
+    env = {**os.environ, "BACKUP_STATUS": str(TMP / "backup-summary.json"), "NOTES_DIR": str(TMP / notes), "WEBUI_DATA": str(DATA),
            "STORY_LIBRARY": str(LIB), "TZ": "Australia/Sydney", "BEDTIME": "19:30",
            "FEEDS": json.dumps({"clock": {"title": "Clock & Calendar", "path": str(feed)}}),
            "LLM_URL": f"http://127.0.0.1:{llm_port or 9}/v1", "LLM_MODEL": "m"}
@@ -260,6 +260,14 @@ def main():
     _t.tzset()
     feed = build()
     md, f, _ = run(feed)
+    assert "## Backups" not in md  # kid-backup not installed: no section
+    (TMP / "backup-summary.json").write_text(json.dumps({
+        "machines": {"llama": {"last": "2026-12-13T02:00:00+11:00"}, "kidbook": {"last": None}},
+        "copies": {}, "warnings": ["kidbook has not been backed up for more than 72 hours"],
+        "updated": "2026-12-13T09:00:00+11:00"}))
+    md, f, _ = run(feed, None, "notes-b")
+    assert "- llama: last backed up Sun 13 Dec, 2:00 am." in md and "- kidbook: last backed up never." in md, md
+    assert "Needs a look: kidbook has not been backed up" in md, md
 
     assert not (TMP / "notes" / "admin1").exists(), "admin got a note"
     assert f["child"] == "Pip Test"

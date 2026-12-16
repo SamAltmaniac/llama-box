@@ -64,6 +64,8 @@ IDS = {
 }
 # Other activities' records: {"<key>": {"title": ..., "path": ... | "url": ..., "tokenFile": ...}}
 FEEDS = json.loads(ENV("FEEDS", "{}"))
+# modules/kid-backup's health summary (written by `kid-backup status`), if it's installed.
+BACKUP_STATUS = Path(ENV("BACKUP_STATUS", "/var/lib/kid-backup/status/summary.json"))
 
 SESSION_GAP = timedelta(minutes=10)  # quieter than this = a new sitting
 MAX_QUOTES = 8
@@ -841,8 +843,32 @@ def render(w, f, prev, words_, worry):
             L.append(f"- {idea}{ref}")
         L.append("")
 
+    L.extend(backups())
     L.append(FOOTER)
     return "\n".join(L)
+
+
+def backups():
+    """A short line on her work's backups, from kid-backup's own summary."""
+    try:
+        b = json.loads(BACKUP_STATUS.read_text())
+    except (OSError, ValueError):
+        return []
+    L = ["## Backups\n"]
+    for host, m in sorted((b.get("machines") or {}).items()):
+        last = parse_time(m.get("last")) if m.get("last") else None
+        L.append(f"- {host}: last backed up {when(last) if last else 'never'}.")
+    for name, c in sorted((b.get("copies") or {}).items()):
+        last = parse_time(c.get("lastSuccess")) if c.get("lastSuccess") else None
+        L.append(f"- Second copy {name}: {when(last) if last else 'never'}.")
+    made = parse_time(b.get("updated")) if b.get("updated") else None
+    warn = b.get("warnings") or []
+    if warn:
+        L.append("- Needs a look: " + "; ".join(str(x) for x in warn[:5]) + ". Details: `sudo kid-backup status`.")
+    else:
+        L.append("- All good" + (f" (checked {when(made)})." if made else "."))
+    L.append("")
+    return L
 
 
 FOOTER = ("---\n_Counts, quotes and word lists come straight from what the activities recorded. "

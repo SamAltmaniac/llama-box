@@ -521,6 +521,8 @@ systemctl list-timers 'learning-note*'
 
 Settings are in `settings.nix` → `learningNote` (model name, when it's made, bedtime for the "used after bedtime" line).
 
+If the backups module is installed, the note ends with a short **Backups** section from its own health summary (`/var/lib/kid-backup/status/summary.json`): when each machine was last backed up, and anything that needs a look. To keep old notes in the backup too, add `/var/lib/learning-note` to the backup's paths.
+
 ### Adding an activity
 
 A new activity in the tutor (an Open WebUI pipe) is counted and its replies' times added automatically, under its model name, and what she says in it goes through the worry list. To get proper counts into the note, either:
