@@ -187,6 +187,16 @@ let
            }
   '';
 
+  # Screen time left (modules/screen-time): ☀️ and five blocks, a dot per
+  # minute in the last ten, 🌙 near bedtime. Tap: she hears how long is left.
+  # Right-click: the grown-up PIN pad.
+  screenTime = (settings.screenTime or { enable = false; }).enable;
+  screenTimeBar = pkgs.writeShellScript "dock-screen-time" ''
+    cat /run/screen-time/bar 2>/dev/null || true
+  '';
+  screenTimeItem = lib.optionalString screenTime
+    "<action=`screen-time say-left` button=1><action=`screen-time grownup` button=3>%screentime%</action></action>    ";
+
   # Top: a slim bar with the clock (a button that opens the clock and
   # calendar), then volume, brightness, battery and Wi-Fi.
   topbarrc = pkgs.writeText "topbar" ''
@@ -212,10 +222,11 @@ let
                              , "--", "-O", "<fn=1>⚡</fn> ", "-i", "<fn=1>🔌</fn> ", "-o", "<fn=1>🔋</fn> "
                              ] 300
                , Run Date "%a  <fc=${c.yellow}>%l:%M</fc>" "date" 100
+               ${lib.optionalString screenTime '', Run Com "${screenTimeBar}" [] "screentime" 20''}
                ]
            , sepChar = "%"
            , alignSep = "}{"
-           , template = "  ${button "${open} clock" "🕰️" "%date%" c.yellow} }{ ${iconButton "${vol} down" "🔉"} %vol% ${iconButton "${vol} up" "🔊"}     ${iconButton "${bri} down" "🔅"} %bright% ${iconButton "${bri} up" "🔆"}     %battery%  %wifi%  "
+           , template = "  ${button "${open} clock" "🕰️" "%date%" c.yellow} }{ ${screenTimeItem}${iconButton "${vol} down" "🔉"} %vol% ${iconButton "${vol} up" "🔊"}     ${iconButton "${bri} down" "🔅"} %bright% ${iconButton "${bri} up" "🔆"}     %battery%  %wifi%  "
            }
   '';
 in

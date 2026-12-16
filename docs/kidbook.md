@@ -13,6 +13,7 @@ llama (Open WebUI, served tailnet-only over HTTPS).
 | `hosts/kidbook/intel-gpu.nix` | Intel graphics only: NVIDIA blacklisted, firmware set to boot on Intel |
 | `hosts/kidbook/installer.nix` | an installer USB whose Wi-Fi works on the Mac |
 | `modules/kid-desktop/` | XMonad, the dock, Firefox lock-down, apps |
+| `modules/screen-time/` | daily allowance, screens-off time, wiggle breaks, wind-down ([Screen time](#screen-time)) |
 
 ## What she gets
 
@@ -205,6 +206,69 @@ rsync -a eric@kidbook:/home/kid/Pictures/Sketchbook/ ~/Pictures/kidbook-sketches
 (`eric` can read `/home/kid` only with sudo; if rsync says permission denied,
 run `sudo chmod o+rx /home/kid /home/kid/Pictures /home/kid/Pictures/Sketchbook`
 on the Mac once.)
+
+## Screen time
+
+Her minutes are counted and enforced on the Mac itself, by a root service she
+can't stop (`modules/screen-time`). It keeps working when llama or the Wi-Fi
+is down, saves her minutes every 30 seconds (a reboot or holding the power key
+gives nothing back), and never lets the clock go backwards (changing the time
+gives nothing back either). Defaults, all in `screenTime` in `settings.nix`:
+
+| Setting | Default | |
+|---|---|---|
+| `minutes` | 60 weekdays, 90 at weekends | a day's screen time; idle time (10 min untouched) isn't counted |
+| `morning` | 07:00 | nothing before this |
+| `screensOff` | 18:30 weekdays, 19:00 at weekends | screens off for the night |
+| `windDown` | 20 min | before screens-off the screen turns warmer and the countdown shows 🌙 |
+| `warnings` | 10, 5, 1 min | a card under the top bar, a chime, and the tutor's voice |
+| `breaks` | 5 min every 30 min | a wiggle break; not counted; 5 min away counts as one |
+| `sleepAfter` | 10 min | on the "all done" page before the laptop sleeps |
+
+**What she sees.** In the top bar, ☀️ and five blocks (like the volume bar)
+for the day's time; in the last ten minutes a 🟡 for every minute left (🔴 for
+the last two); 🌙 when screens-off comes first; 🤸 in a break; 🔓 when there's
+no limit today. Tapping it says how long is left in the tutor's voice. When
+time is up she hears "All done for today!" and gets a full-screen page with
+ideas for what to do instead (😴 🧸 📚 🖍️ ⚽ 🧩); at screens-off it's a 🌙
+"Goodnight!" page, and before the morning time a 🌅 "Too early!" one. Her apps
+pause the moment the page appears and close a minute later. A wiggle break is
+a 🤸 page with a pie that shrinks as the break runs out; her apps pause and
+carry on where they were afterwards.
+
+The voice lines come from Clock & Calendar on llama (`clockCalendar.enable`
+there) in the tutor's Kokoro voice, fetched once and kept on the Mac, so they
+work offline. Until they have been fetched she hears a chime only.
+
+**Grown-ups.** Set a PIN once (4 to 8 digits):
+
+```fish
+ssh eric@kidbook sudo screen-time set-pin
+```
+
+Then, on her screen, tap the small grey **grown-ups** in the corner of the
+"all done" page (or right-click the countdown in the top bar any time), type
+the PIN, and pick **+15 minutes**, **+30**, **+1 hour**, **No limit today**,
+**Limits back on** or **Stop for today**. Five wrong PINs lock the pad for ten
+minutes. The same from llama (no password needed for `eric`):
+
+```fish
+ssh eric@kidbook screen-time                 # used, left, screens-off time
+ssh eric@kidbook sudo screen-time add 15     # 15 more minutes from now
+ssh eric@kidbook sudo screen-time pause      # no limits for the rest of today
+ssh eric@kidbook sudo screen-time pause 2h   # ... or for 2 hours, or until 17:30
+ssh eric@kidbook sudo screen-time resume     # limits back on
+ssh eric@kidbook sudo screen-time stop       # done for today, now (dinner!)
+ssh eric@kidbook screen-time week            # minutes per day, last 14 days
+```
+
+`add` gives minutes whatever is stopping her: the allowance, screens-off, the
+morning time or a break. Changing the defaults needs a rebuild
+([Updating it](#updating-it-from-llama)); a day's extras don't.
+
+**If something's off:** `systemctl status screen-time` (the counter) and, as
+her, `systemctl --user status screen-time-agent` (the pages and sounds). If
+the clock was ever set far ahead by mistake, `sudo screen-time clock-reset`.
 
 ## Changing things
 
