@@ -58,6 +58,8 @@ let
     { id = "diary";   emoji = "📔"; label = "Diary";   colour = c.purple; run = web (tutorMode "journal"); }
     # Show and tell: she talks about a drawing; it becomes a diary page.
     { id = "showtell"; emoji = "🎤"; label = "Show";   colour = c.mint;   run = web (tutorMode "showtell"); }
+    # Music Time: piano, copy-the-tune and rhythm games, served by llama.
+    { id = "music";   emoji = "🎹"; label = "Music";   colour = c.yellow; run = web "${tutorOrigin}/music/"; }
     { id = "paint";   emoji = "🎨"; label = "Paint";   colour = c.mint;
       run = "raise tuxpaint || exec ${pkgs.tuxpaint}/bin/tuxpaint --fullscreen --native"; }
     { id = "games";   emoji = "🧩"; label = "Games";   colour = c.pink;
