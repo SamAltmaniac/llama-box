@@ -170,6 +170,29 @@
     ];
   };
 
+  # Clock & Calendar for her (modules/clock-calendar): a live analog clock,
+  # today's calendar page, and lessons with games for reading both, spoken
+  # in the tutor's voice. The lessons' answers are worked out and checked by
+  # code, not the language model. Served at <tutor address>/clock/; on
+  # kidbook it's the dock's Clock button. Needs tutor.enable.
+  clockCalendar = {
+    enable = true;
+
+    # Seasons: "south" (December is summer) or "north".
+    hemisphere = "south";
+
+    # First column of the calendar: "monday" or "sunday".
+    weekStartsOn = "monday";
+
+    # Special days shown on the calendar, with a countdown in sleeps.
+    # Birthdays go in /var/lib/clock-calendar/events.json on llama instead
+    # (this repo is public); see README "Clock & Calendar".
+    events = [
+      { month = 1; day = 1; name = "New Year's Day"; emoji = "🎆"; }
+      { month = 12; day = 25; name = "Christmas Day"; emoji = "🎄"; }
+    ];
+  };
+
   # Coding-agent CLIs from numtide's llm-agents.nix, by package name as listed
   # at https://numtide.github.io/llm-agents.nix/ . Add a name, rebuild.
   #   goose-cli  Block's goose agent (command: goose)

@@ -2,6 +2,7 @@
 #   llama-server (API + chat UI)  https://<host>.<tailnet>.ts.net        (port 443)
 #   Grafana dashboard             https://<host>.<tailnet>.ts.net:8443
 #   Tutor (Open WebUI)            https://<host>.<tailnet>.ts.net:<tutor.httpsPort>
+#   Clock & Calendar              the same, under /clock/ (modules/clock-calendar)
 # llama-server and Grafana are each "funnel" (public internet), "tailnet"
 # (your Tailscale devices only) or null, via settings.remote.expose /
 # settings.remote.dashboard. The tutor is always tailnet-only.
@@ -22,6 +23,7 @@ let
   '';
 
   tutor = settings.tutor or { enable = false; };
+  clock = settings.clockCalendar or { enable = false; };
 
   anything = r.expose != null || r.dashboard != null || tutor.enable;
 
@@ -47,6 +49,12 @@ let
     ${lib.optionalString (r.dashboard != null) (publish r.dashboard 8443 "3000")}
     ${lib.optionalString tutor.enable
       (publish "tailnet" tutor.httpsPort (toString config.services.open-webui.port))}
+    ${lib.optionalString (tutor.enable && clock.enable) ''
+      # Clock & Calendar lessons, on the tutor's address (modules/clock-calendar).
+      echo "Publishing Clock & Calendar at :${toString tutor.httpsPort}/clock (tailnet)"
+      timeout 60 ${ts} serve --bg --yes --https=${toString tutor.httpsPort} \
+        --set-path /clock http://127.0.0.1:${toString config.services.clock-calendar.port} </dev/null || rc=1
+    ''}
 
     ${ts} serve status
     exit $rc
