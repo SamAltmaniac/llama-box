@@ -211,6 +211,16 @@
       #   11757 (illness, the toys are burnt).
     };
 
+    # Her laptop (modules/kid-remote on kidbook): Story Time can open your
+    # PDFs there in Zathura and play videos in mpv, from the laptop's
+    # /srv/kid-library/books and /videos folders. null = off.
+    # MagicDNS name and port of the laptop's kid-remote service. Copy its
+    # token here once (README, "On her laptop").
+    laptop = {
+      url = "http://kidbook:7655";
+      tokenFile = "/var/lib/storybook/laptop-token";
+    };
+
     # Words per page. Short pages suit a five-year-old: one picture for
     # every few sentences.
     wordsPerPage = 60;

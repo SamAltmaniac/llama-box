@@ -350,6 +350,33 @@ New books show up as starter buttons in Story Time after `sudo systemctl restart
 
 Every picture starts with `stories.images.style` (soft watercolour picture-book style, no text), so change the look there. The pictures are as safe as the descriptions and the model make them, and your review is the real check: nothing reaches her until you approve it.
 
+### On her laptop: PDFs in Zathura, videos in mpv
+
+Story Time can also open things on her laptop (kidbook). It uses a small helper there, `modules/kid-remote`, which can only open files in two folders you fill: `/srv/kid-library/books/*.pdf` and `/srv/kid-library/videos/*`. The file name is the title, so `the-gruffalo.pdf` becomes "The Gruffalo". There's no review step for these, because you chose the files.
+
+- "Read the Gruffalo": the PDF opens in Zathura, full screen, one page at a time, and Story Time reads that page's words aloud. Scanned pages are read with OCR. "Next", "back", "again", "start again" and "stop" work the same as in the chat, and so do questions about the story.
+- "Watch dino dance": the video plays full screen in mpv. "Pause", "keep playing" and "stop" control it.
+- "Which stories do you have?" lists the chat books, the PDFs and the videos.
+
+The helper listens on port 7655 over Tailscale only, since the laptop's firewall trusts only `tailscale0`, and every request needs its token. It has no way to run anything else. Setup:
+
+1. On the laptop, enable it (in the kidbook host config) and rebuild:
+   ```nix
+   imports = [ ../../modules/kid-remote ];
+   services.kid-remote = { enable = true; user = "kid"; parent = "eric"; };
+   ```
+2. Copy the token it made over to llama, then restart the tutor:
+   ```fish
+   ssh kidbook sudo cat /var/lib/kid-remote/token | sudo install -m 600 /dev/stdin /var/lib/storybook/laptop-token
+   sudo systemctl restart open-webui
+   ```
+3. Put files in place from llama:
+   ```fish
+   scp ~/books/the-gruffalo.pdf kidbook:/srv/kid-library/books/
+   ```
+
+`stories.laptop.url` in `settings.nix` is the laptop's address (MagicDNS name `kidbook`). Set `laptop = null` to turn this off. If the laptop is off or asleep, Story Time carries on with the chat books.
+
 ### How it fits together
 
 | Part | Where |

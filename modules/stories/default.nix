@@ -63,6 +63,9 @@ let
   '';
 
   validName = n: builtins.match "[a-z0-9-]+" n != null;
+
+  laptop = s.laptop or null;
+  laptopEnv = "/run/storybook/laptop.env";
 in
 lib.mkIf (s.enable && t.enable) {
   assertions = [
@@ -96,12 +99,33 @@ lib.mkIf (s.enable && t.enable) {
     STORYBOOK_URL = urlPath;
     STORYBOOK_BOOKS = builtins.toJSON (builtins.attrNames s.books);
     STORYBOOK_LLM_MODEL = llm.model;
+    STORYBOOK_LAPTOP_URL = if laptop != null then laptop.url else "";
     # New accounts get the tutor and Story Time in the sidebar.
     DEFAULT_PINNED_MODELS = "tutor,${pipeId}";
   };
 
   systemd.services.open-webui = {
     restartTriggers = [ ./story-time.py ./sync-stories.py ];
+    wants = lib.optional (laptop != null) "storybook-laptop-env.service";
+    after = lib.optional (laptop != null) "storybook-laptop-env.service";
     serviceConfig.ExecStartPre = [ "-${owuiPython}/bin/python ${./sync-stories.py}" ];
+    # The laptop's token, if copied over ("-": fine while it isn't).
+    serviceConfig.EnvironmentFile = lib.optional (laptop != null) "-${laptopEnv}";
+  };
+
+  # Open WebUI runs as a dynamic user that can't read root's files, so the
+  # token is handed over in an env file under /run on every start.
+  systemd.services.storybook-laptop-env = lib.mkIf (laptop != null) {
+    description = "Story Time: token for the laptop's kid-remote";
+    serviceConfig.Type = "oneshot";
+    script = ''
+      umask 077
+      mkdir -p ${dirOf laptopEnv}
+      if [ -s ${laptop.tokenFile} ]; then
+        echo "STORYBOOK_LAPTOP_TOKEN=$(tr -d '[:space:]' < ${laptop.tokenFile})" > ${laptopEnv}
+      else
+        rm -f ${laptopEnv}
+      fi
+    '';
   };
 }
