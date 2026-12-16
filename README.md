@@ -37,6 +37,7 @@ modules/remote-access.nix  Tailscale + Funnel/serve for llama-server and Grafana
 modules/monitoring/     Prometheus, GPU/node exporters, Grafana + dashboard
 modules/model-storage.nix  optional RAID 0 SATA SSD array for /opt/models
 modules/tutor/          Open WebUI "Learning Buddy" for a child, with local speech
+modules/journal/        "My Diary" next to the tutor, and the `diary` command
 modules/agents.nix      coding-agent CLIs from numtide/llm-agents.nix
 ```
 
@@ -396,6 +397,35 @@ The helper listens on port 7655 over Tailscale only, since the laptop's firewall
 | `storybook` command | `modules/stories/storybook.py`. Runs as root (it reads llama-server's key and stops/starts it). Books are kept in `/var/lib/storybook/books/` |
 | Approved books | `/var/lib/storybook/public/NAME/` (`book.json` + `pNN.webp`), served by Tailscale at `https://llama.<tailnet>.ts.net:4443/stories/`, the tutor's own address, tailnet only |
 | Story Time reader | `modules/stories/story-time.py`, an Open WebUI pipe that `sync-stories.py` installs before every start, with the tutor's prompt plus story rules. It also pins the tutor and Story Time in her sidebar. Edit it in the repo, not in the admin panel. |
+
+## Diary (her own diary in the tutor)
+
+**My Diary** sits next to the Learning Buddy and Story Time in her sidebar. She tells it about her day by talking, the same way she talks to the tutor. It writes down what she says under today's date, says it back to her warmly (sometimes naming the feeling, "that sounds exciting!", so she learns the word), and asks one question to help her remember more: who was there, what it looked or sounded like, what the best bit was.
+
+When she says **"read my diary"**, **"what did I do yesterday?"** or **"read Monday"**, it reads that day back as a short diary page in her own voice: *"Today I went to the park with Mum and Dad. We saw a big fluffy dog."* The local LLM writes the page from her words only, without adding anything she didn't say, and keeps it until she adds more that day. She can also ask "when did I go to the beach?" (answered from the last `daysBack` days) or "which days are in my diary?". Saying "hello" tells her today's date.
+
+Settings are in `settings.nix` → `journal` (name, how far back she can ask, starter buttons). It uses the tutor's prompt for its content rules, so the same limits apply, and its voice and model.
+
+### What you can see
+
+Everything in her diary is readable by you, and the diary tells her so honestly if she asks whether it's secret ("Dad can read it too"). On the box:
+
+```fish
+diary                    # every day in her diary; ! marks a day with a word like hurt, scared, sad or secret
+diary show               # today: the diary page and everything she said, with times
+diary show yesterday     # or a weekday, or 2026-12-16
+diary forget 2026-12-16  # remove a day (asks first)
+```
+
+The `!` mark is a simple word list, not a judgement: it only says "have a look at this one". If she says something that sounds sad, scary or unsafe, the diary is gentle with her and tells her to go and find you or another grown-up she trusts. It doesn't ask her for details.
+
+Her diary chats are also kept in Open WebUI like her tutor chats (**Admin Panel** → **Users** → **Chats**), and she can't delete them.
+
+### Where it's kept
+
+`/var/lib/open-webui/data/journal/<her account id>/<date>.json`, one small file per day, on this box only. Nothing goes to the internet. Dates follow the box's time zone (`settings.timeZone`). It's in Open WebUI's state directory, so it goes wherever you back that up.
+
+The diary is an Open WebUI pipe (`modules/journal/diary.py`), installed before every start by `modules/journal/sync-journal.py`, like Story Time. After the first switch, `sudo systemctl restart open-webui` pins it in her sidebar (it's done for every non-admin account).
 
 ## Desktop (local display on the 5070)
 
