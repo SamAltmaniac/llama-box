@@ -56,10 +56,14 @@ let
     { id = "stories"; emoji = "📖"; label = "Stories"; colour = c.yellow; run = web (tutorMode "storytime"); }
     { id = "maths";   emoji = "🔢"; label = "Maths";   colour = c.blue;   run = web (tutorMode "maths"); }
     { id = "diary";   emoji = "📔"; label = "Diary";   colour = c.purple; run = web (tutorMode "journal"); }
+    # Letters & Sounds: trace letters with the pen, hear them, build words.
+    { id = "letters"; emoji = "🔤"; label = "Letters"; colour = c.blue;   run = web "${tutorOrigin}/letters/"; }
     # Show and tell: she talks about a drawing; it becomes a diary page.
     { id = "showtell"; emoji = "🎤"; label = "Show";   colour = c.mint;   run = web (tutorMode "showtell"); }
     # Music Time: piano, copy-the-tune and rhythm games, served by llama.
     { id = "music";   emoji = "🎹"; label = "Music";   colour = c.yellow; run = web "${tutorOrigin}/music/"; }
+    # Turtle Code: steer a turtle with picture blocks.
+    { id = "turtle";  emoji = "🐢"; label = "Code";    colour = c.mint;   run = web "${tutorOrigin}/turtle/"; }
     { id = "paint";   emoji = "🎨"; label = "Paint";   colour = c.mint;
       run = "raise tuxpaint || exec ${pkgs.tuxpaint}/bin/tuxpaint --fullscreen --native"; }
     { id = "games";   emoji = "🧩"; label = "Games";   colour = c.pink;
