@@ -57,6 +57,8 @@ let
     { id = "stories"; emoji = "📖"; label = "Stories"; colour = c.yellow; row = 1; run = web (tutorMode "storytime"); }
     { id = "maths";   emoji = "🔢"; label = "Maths";   colour = c.blue; row = 1;   run = web (tutorMode "maths"); }
     { id = "diary";   emoji = "📔"; label = "Diary";   colour = c.purple; row = 1; run = web (tutorMode "journal"); }
+    # Show and tell: she talks about a drawing; it becomes a diary page.
+    { id = "showtell"; emoji = "🎤"; label = "Show";   colour = c.mint; row = 1;   run = web (tutorMode "showtell"); }
     { id = "paint";   emoji = "🎨"; label = "Paint";   colour = c.mint; row = 2;
       run = "raise tuxpaint || exec ${pkgs.tuxpaint}/bin/tuxpaint --fullscreen --native"; }
     { id = "games";   emoji = "🧩"; label = "Games";   colour = c.pink; row = 2;
