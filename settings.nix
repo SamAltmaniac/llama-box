@@ -128,6 +128,39 @@
     extraArgs = [ ];
   };
 
+  # Learning buddy for a child (modules/tutor, README "Tutor"): Open WebUI
+  # with a locked tutor preset that answers out loud and listens, all on
+  # this box. Her name is NOT set here (this repo is public): the prompt uses
+  # the name on her Open WebUI account.
+  tutor = {
+    enable = true;
+
+    # HTTPS port on https://<hostName>.<tailnet>.ts.net, your Tailscale
+    # devices only (browsers only allow the microphone over HTTPS). Not 443,
+    # 8443 or 10000: those are the ports Funnel can make public.
+    httpsPort = 4443;
+
+    # Name shown in the browser tab and model picker.
+    presetName = "Learning Buddy";
+
+    # Kokoro voice: af_heart (US, the most natural), af_bella, af_nicole,
+    # bf_emma / bf_isabella (UK), am_michael, bm_george. Speed 1.0 = normal.
+    voice = "af_heart";
+    speed = 0.9;
+
+    # Whisper model for her speech, on the CPU: "base.en" is faster,
+    # "small.en" understands young children better.
+    whisperModel = "small.en";
+
+    # Starter buttons on the empty chat screen.
+    suggestions = [
+      "Why is the sky blue?"
+      "How do caterpillars turn into butterflies?"
+      "Can you teach me a counting game?"
+      "Where do rainbows come from?"
+    ];
+  };
+
   remote = {
     # How llama-server (API + chat UI) is reachable beyond the LAN, via Tailscale:
     #   "funnel"  - public HTTPS at https://<hostName>.<tailnet>.ts.net,
