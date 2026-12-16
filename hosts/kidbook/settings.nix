@@ -55,4 +55,13 @@
   #           unreliable: nixpkgs flags it insecure (CVE-2019-9501/9502,
   #           remote code execution over Wi-Fi).
   wifiDriver = "b43";
+
+  # Backups (README, "Backups"): her home folder goes to llama every hour
+  # whenever llama is reachable over Tailscale. Join once, from this laptop:
+  #   ssh eric@llama cat /var/lib/kid-backup/join/kidbook.env | sudo kid-backup join
+  backup = {
+    enable = true;
+    # llama's Tailscale (MagicDNS) name.
+    server = "llama";
+  };
 }

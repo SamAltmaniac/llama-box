@@ -40,6 +40,7 @@ modules/tutor/          Open WebUI "Learning Buddy" for a child, with local spee
 modules/maths/          "Maths Time": a maths game next to the tutor, checked by code
 modules/journal/        "My Diary" next to the tutor, and the `diary` command
 modules/agents.nix      coding-agent CLIs from numtide/llm-agents.nix
+modules/kid-backup/     hourly, versioned, drill-tested backups of her work (llama + kidbook)
 hosts/kidbook/           a child's laptop (2012 Retina MacBook Pro) for the voice tutor
 modules/kid-desktop/     its XMonad + clickable dock + locked Firefox; see docs/kidbook.md
 ```
@@ -458,7 +459,7 @@ Her diary chats are also kept in Open WebUI like her tutor chats (**Admin Panel*
 
 ### Where it's kept
 
-`/var/lib/open-webui/data/journal/<her account id>/<date>.json`, one small file per day, on this box only. Nothing goes to the internet. Dates follow the box's time zone (`settings.timeZone`). It's in Open WebUI's state directory, so it goes wherever you back that up.
+`/var/lib/open-webui/data/journal/<her account id>/<date>.json`, one small file per day. The diary itself never uses the internet. Dates follow the box's time zone (`settings.timeZone`). It's backed up hourly with the rest of her work, and its second copies are encrypted (see "Backups").
 
 The diary is an Open WebUI pipe (`modules/journal/diary.py`), installed before every start by `modules/journal/sync-journal.py`, like Story Time. After the first switch, `sudo systemctl restart open-webui` pins it in her sidebar (it's done for every non-admin account).
 
@@ -489,6 +490,106 @@ The file is read on every page load, so no restart is needed.
 systemctl status clock-calendar
 tailscale serve status        # :4443 lists /clock
 curl -s 'http://127.0.0.1:8095/speak?text=half%20past%20three' -o /tmp/t.mp3; and mpv /tmp/t.mp3
+```
+
+## Backups (her diary, chats, drawings and progress)
+
+Everything she makes is backed up every hour, kept as versions you can go back to, checked every week by actually restoring it, and copied off llama. `modules/kid-backup` does this with [restic](https://restic.net). Settings are in `settings.nix` → `backup`, and in `hosts/kidbook/settings.nix` → `backup`.
+
+| From | What | How |
+|---|---|---|
+| kidbook | her whole home folder: ✏️ Sketch pages, Tux Paint, GCompris progress, the clock game's stars in Firefox, and anything new apps save there. Not caches or `/srv/kid-library` (you have the originals). | every hour, whenever llama is reachable over Tailscale. A laptop that was asleep or away catches up when it's back. |
+| llama | tutor chats (Open WebUI's database, copied safely while it runs), the diary and its pictures, uploads, Story Time books, birthdays (`events.json`) | every hour |
+
+**Where it goes.** The backups are on llama's **OS disk** in `/var/lib/kid-backup/server`, never on the `/models` RAID 0 (no redundancy). A restic REST server, reachable on Tailscale only (port 8008), receives them **append-only**: the laptop can add backups but can't delete or change old ones, and it can't see llama's. Everything is encrypted. Then there are two second copies (`backup.copies`):
+- **USB disk:** whenever it's plugged into llama it's brought up to date, checked and unmounted, so you can unplug it. Monthly is enough. Keep it away from llama.
+- **Cloud (Backblaze B2):** updated every night. It does nothing until you set it up (below).
+
+**Versions kept:** every hour for 2 days, every day for 2 months, every week for 6 months, every month for 3 years, and every year for 50 years. They're thinned once a day. A backup tagged `keep` is never deleted.
+
+**Restore drill:** every Sunday llama restores the latest backup of each machine, and of the cloud copy, into a scratch folder. It re-reads every file against restic's checksums, opens every database with SQLite's integrity check, and reads back 10% of the stored data. The result is in `kid-backup status`.
+
+### One-time setup
+
+1. **Rebuild llama.** It makes the passwords and logins (in `/var/lib/kid-backup/secrets`, never in this repo) and starts backing itself up.
+2. **Join her laptop**, on kidbook, as you (fish is fine):
+   ```fish
+   ssh eric@llama cat /var/lib/kid-backup/join/kidbook.env | sudo kid-backup join
+   ```
+   This runs the first backup straight away.
+3. **USB disk:** put a spare SSD in a USB case, plug it into llama, find it with `lsblk`, and format it (this **wipes** it):
+   ```fish
+   sudo mkfs.ext4 -L kid-backup /dev/sdX1
+   ```
+   Unplug it and plug it in again. The copy starts by itself; `journalctl -fu kid-backup-copy-usb` shows it working.
+4. **Cloud copy:** make a Backblaze B2 account and a **private** bucket. Then make an application key that only works on that bucket. Put the bucket name in `settings.nix` (replace `CHANGE-ME` in `b2:CHANGE-ME:kid-backup`) and the key on llama:
+   ```fish
+   printf 'B2_ACCOUNT_ID=%s\nB2_ACCOUNT_KEY=%s\n' <keyID> <applicationKey> | sudo install -m 600 /dev/stdin /var/lib/kid-backup/secrets/cloud.env
+   sudo nixos-rebuild switch --flake .#llama
+   sudo kid-backup copy cloud
+   ```
+   Her data is small, so this costs cents a month.
+5. **Print the recovery sheet** and keep it somewhere safe, away from the house if you can:
+   ```fish
+   sudo kid-backup recovery-sheet
+   ```
+   It holds the passwords that unlock the backups. Without them, the copies can't be read if llama is lost. Print it again if you change the copies.
+
+### Everyday
+
+```fish
+kid-backup status                 # last backup of each machine, drill, copies, warnings
+sudo kid-backup list kidbook      # every backup of her laptop, with times
+sudo kid-backup files kidbook drawings --date 2026-12-20   # what was there that day
+sudo kid-backup find '*rainbow*' --machine kidbook          # which backups have it
+```
+
+**Getting something back.** Names you can use: on kidbook `drawings`, `pictures`, `paint`, `games`, `home`; on llama `diary`, `chats`, `tutor`, `stories`, `calendar`. Or give a full path.
+
+```fish
+# Into a folder, touching nothing in use (the safe default):
+sudo kid-backup restore kidbook drawings --date 2026-12-20
+#   -> /var/lib/kid-backup/restored/kidbook-.../home/kid/Pictures/Sketchbook/...
+
+# Straight back where it belongs. Run this on the machine itself: on kidbook
+# for her drawings, on llama for the diary and chats.
+sudo kid-backup restore drawings --date 2026-12-20 --in-place
+```
+
+`--in-place` first takes a **safety backup** of how things are now, and prints how to undo it. It puts back changed and deleted files, but keeps files that are newer than the backup. For `chats` and `tutor` it stops Open WebUI, puts the database back, and starts Open WebUI again. That rewinds every account's chats to that time.
+
+**A new or wiped laptop:** install kidbook as in `docs/kidbook.md`, join it (step 2), then on it run `sudo kid-backup restore home --in-place`.
+
+**Without llama** (it died, or the house burned down): install restic on any computer and use the recovery sheet:
+```fish
+set -x B2_ACCOUNT_ID ...; set -x B2_ACCOUNT_KEY ...
+restic -r b2:<bucket>:kid-backup/kidbook snapshots        # password: the "copies" one
+restic -r b2:<bucket>:kid-backup/kidbook restore latest --target ./restored
+```
+For the USB disk, use `restic -r /path/to/usb/kid-backup/kidbook ...` instead.
+
+### Adding something new
+
+On kidbook, anything saved in her home folder is already included. On llama, the module that adds the app also adds its state:
+```nix
+services.kid-backup.paths = [ "/var/lib/turtle" ];
+services.kid-backup.sqlite = [ "/var/lib/turtle/progress.db" ];  # a database written while in use
+services.kid-backup.named.turtle = [ "/var/lib/turtle" ];        # `kid-backup restore turtle`
+```
+`kid-backup status` on llama lists the folders in `/var/lib` that no backup covers, so new state doesn't get missed.
+
+### Checking on it
+
+`kid-backup status` exits non-zero and lists anything that needs a look:
+- a machine with no backup for over a day (llama) or 3 days (the laptop);
+- a failed check or drill;
+- a copy that is too old, or a cloud copy that isn't set up yet.
+
+The same results go to Prometheus as `kid_backup_ok` and `kid_backup_last_success_seconds`, for a Grafana panel or alert. They're also in `/var/lib/kid-backup/status/*.json`. Logs: `journalctl -u kid-backup -u kid-backup-maintain -u kid-backup-drill -u kid-backup-copy`.
+
+Tests (real restic and rest-server: backup, join, append-only, restores, drill, copies):
+```fish
+nix shell nixpkgs#restic nixpkgs#restic-rest-server nixpkgs#mkpasswd -c python3 -I modules/kid-backup/test_kid_backup.py
 ```
 
 ## Desktop (local display on the 5070)

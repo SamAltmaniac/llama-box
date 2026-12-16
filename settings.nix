@@ -284,8 +284,9 @@
   # She tells it about her day by talking; it writes her words down under
   # today's date, asks one question to help her remember more, and reads a
   # day back as a short diary page in her own voice ("read my diary", "what
-  # did I do yesterday?"). Kept on this box only. You can read every day with
-  # the `diary` command, and the diary tells her so if she asks.
+  # did I do yesterday?"). Kept on this box (and its encrypted backups). You
+  # can read every day with the `diary` command, and the diary tells her so
+  # if she asks.
   journal = {
     enable = true;
 
@@ -323,6 +324,40 @@
     events = [
       { month = 1; day = 1; name = "New Year's Day"; emoji = "🎆"; }
       { month = 12; day = 25; name = "Christmas Day"; emoji = "🎄"; }
+    ];
+  };
+
+  # Backups of her work (modules/kid-backup, README "Backups"): her laptop's
+  # home folder (drawings, paintings, game progress) and llama's tutor chats,
+  # diary, Story Time books and birthdays, every hour, kept as versions you
+  # can go back to (hourly for 2 days, daily for 2 months, weekly, monthly,
+  # yearly). Stored on llama's OS disk, never on the /models RAID 0 (no
+  # redundancy). Every Sunday a restore drill proves they come back.
+  # Passwords stay on llama: print them with `sudo kid-backup recovery-sheet`.
+  backup = {
+    enable = true;
+
+    # Laptops that back up to llama (their hostName). Join each once.
+    laptops = [ "kidbook" ];
+
+    # Warn in `kid-backup status` when a laptop hasn't backed up for this long.
+    laptopStaleHours = 72;
+
+    # Second copies of everything, so one dead disk (or a fire) isn't the end
+    # of her diary. Updated daily (a USB disk: whenever it's plugged in).
+    # Each copy is encrypted with the "copies" password from the recovery sheet.
+    copies = [
+      # A USB disk (a spare 240 GB SSD in a USB case). Format it once with
+      #   sudo mkfs.ext4 -L kid-backup /dev/sdX1
+      # then plug it into llama now and then (monthly is fine): it's updated,
+      # checked and unmounted, and then you can unplug it.
+      { name = "usb"; usbLabel = "kid-backup"; }
+
+      # Backblaze B2 (any restic location works: s3:..., sftp:..., rclone:...).
+      # Replace CHANGE-ME with your bucket name; keys go in a file on llama,
+      # never in this repo (README, "Backups" -> "Cloud copy"). Idle until then.
+      { name = "cloud"; repository = "b2:CHANGE-ME:kid-backup";
+        environmentFile = "/var/lib/kid-backup/secrets/cloud.env"; }
     ];
   };
 

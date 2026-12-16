@@ -11,6 +11,7 @@ in
     ./disko.nix
     ../../modules/kid-desktop
     ../../modules/kid-remote
+    ../../modules/kid-backup/kidbook.nix
   ];
 
   # Story time: llama opens picture books (Zathura) and videos (mpv) on

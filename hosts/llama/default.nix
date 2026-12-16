@@ -18,6 +18,7 @@ in
     ../../modules/journal
     ../../modules/clock-calendar
     ../../modules/agents.nix
+    ../../modules/kid-backup/llama.nix
   ];
 
   networking.hostName = settings.hostName;
