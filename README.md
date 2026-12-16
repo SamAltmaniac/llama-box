@@ -39,6 +39,7 @@ modules/model-storage.nix  optional RAID 0 SATA SSD array for /opt/models
 modules/tutor/          Open WebUI "Learning Buddy" for a child, with local speech
 modules/maths/          "Maths Time": a maths game next to the tutor, checked by code
 modules/journal/        "My Diary" next to the tutor, and the `diary` command
+modules/learning-note/  your weekly note on her week (admin-only "Weekly Note" + `learning-note`)
 modules/agents.nix      coding-agent CLIs from numtide/llm-agents.nix
 hosts/kidbook/           a child's laptop (2012 Retina MacBook Pro) for the voice tutor
 modules/kid-desktop/     its XMonad + clickable dock + locked Firefox; see docs/kidbook.md
@@ -475,7 +476,7 @@ Each game has **Learn** (spoken slides with moving hands and highlighted days) a
 
 **The model is not used here.** `web/app.js` picks each time and date, draws it, words it and checks her answer, so it can't misread a clock face or miscount days. `clock-server.py` serves the page and turns those fixed sentences into speech with Kokoro, caching each sentence in `/var/lib/clock-calendar/speech`. If Kokoro is down the text still shows, and the browser's own voice is tried instead.
 
-Settings are in `settings.nix` → `clockCalendar` (hemisphere for seasons, first day of the week, special days). Stars are kept in her browser.
+Settings are in `settings.nix` → `clockCalendar` (hemisphere for seasons, first day of the week, special days). Stars are kept in her browser. Each game question's result (game, question, right or not) is also appended to `/var/lib/clock-calendar/progress.jsonl` for the [weekly note](#weekly-note-for-you).
 
 **Birthdays** stay out of this public repo. Put them on llama:
 ```fish
@@ -490,6 +491,51 @@ systemctl status clock-calendar
 tailscale serve status        # :4443 lists /clock
 curl -s 'http://127.0.0.1:8095/speak?text=half%20past%20three' -o /tmp/t.mp3; and mpv /tmp/t.mp3
 ```
+
+## Weekly note (for you)
+
+Every Sunday at 6 pm the box writes a note about her week: how much she used it and when, **what she asked about** (her questions in her own words, grouped into topics), **what she read** (books read to her, reading-practice lines and the words she needed help with), **maths** (questions per activity, right first time, with a clue, shown the answer, her level, and the ones she found tricky), her **diary** days, **Clock & Calendar** games, and **worth a chat**: things she said that a word list picked out (hurt, scared, sad, secret, hit me…), each with when, where and what came just before, split into things about herself and big questions (why do things die?), plus things she said she loves. It's made again at 3 am on Monday so Sunday evening is included.
+
+**Where to read it:** in the tutor you already use. Your admin account has a **Weekly Note** model pinned in the sidebar (a child's account can't see it). Open it and say:
+
+- **show** (or just open it and tap *This week*): the newest note
+- **last week**, **2 weeks ago**, or a date like **2026-12-09**: an older one; **list**: every week
+- **make it now**: rebuilds this week's note so far (takes a minute or two)
+- any question, like *"what did she ask about animals?"* or *"which sums did she find hard?"*: answered by the local model from that week's facts only, with any number it gives that isn't in the facts flagged
+
+Or on the box:
+```fish
+learning-note                   # the newest note (it runs itself with sudo)
+learning-note list
+learning-note show 2026-12-09   # the week with that day in it
+learning-note make --print      # this week so far, now
+learning-note make --last-week --no-llm   # counts only, without the model
+systemctl list-timers 'learning-note*'
+```
+
+**What's counted by code and what the model writes.** Every number, date, list and quote in the note comes from `modules/learning-note/learning-note.py` reading what the activities recorded: her chats in Open WebUI's database (read-only), the markers Story Time and Maths Time put in their replies (the page, the practice line, the game state), the diary's files, and Clock & Calendar's log. The local model only writes a 2-4 sentence opening, picks topic names for her questions, and suggests up to three chat ideas. Those parts are marked in the note, and they're checked first: an opening with a number that isn't in the counts is dropped, and topics or ideas that point at questions she didn't ask are dropped. If llama-server is down, the note is made without them.
+
+**The worry list** is a wide word net, so expect false alarms (a story, a game, "I hate peas", a misheard word). It's there so nothing slips past you, not as a verdict. Her read-backs during reading practice aren't counted as her words (they're the book's).
+
+**Privacy.** Notes stay on this box: `/var/lib/learning-note/<her account id>/<Sunday>.md` (root only), with the facts behind each in a `.json` next to it, plus a copy in Open WebUI's state directory for the Weekly Note model. Her name and words are never in this repo. The note is for admin accounts only.
+
+Settings are in `settings.nix` → `learningNote` (model name, when it's made, bedtime for the "used after bedtime" line).
+
+### Adding an activity
+
+A new activity in the tutor (an Open WebUI pipe) is counted and its replies' times added automatically, under its model name, and what she says in it goes through the worry list. To get proper counts into the note, either:
+
+- **Write a feed** (simplest, any language, any service): append one JSON line per thing she did to a file, and add it in the module:
+  ```nix
+  services.learning-note.feeds.music = {
+    title = "Music";
+    path = "/var/lib/kid-music/progress.jsonl";   # or url = "http://kidbook:7655/progress"; tokenFile = ...;
+  };
+  ```
+  A line: `{"time": "2026-12-16T17:05:00+11:00", "item": "Copy the tune", "ok": true, "first_try": false, "question": "C E G", "said": "optional: her own words"}`. Only `time` and `item` are needed. The note shows each activity's items with how many times, how many right and right first time, and the ones she didn't get. With more than one child, add `"child": "<account name>"`. Something on her laptop can serve the lines over the tailnet with `url` (and a bearer token in `tokenFile`).
+- **Or write a reader** in `learning-note.py`: a function that gets one chat's messages and adds to the week, registered in `READERS` by model id (see `read_maths` for one that rebuilds every question from the game state).
+
+The checks: `python3 -I modules/learning-note/test_learning_note.py` plays a made-up week through the real Story Time and Maths Time pipes and checks every count.
 
 ## Desktop (local display on the 5070)
 
