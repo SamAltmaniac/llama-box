@@ -106,9 +106,13 @@ async def main():
         if u.role == "admin":
             continue
         ui = (u.settings.ui if u.settings else None) or {}
-        if ui.get("pinnedModels") != pinned:
-            await Users.update_user_settings_by_id(u.id, {"ui": {"pinnedModels": pinned}})
-            log(f"pinned {pinned} for {u.name}")
+        have = list(ui.get("pinnedModels") or [])
+        # Added to what is pinned already, so other modules' models (the
+        # diary) stay pinned too.
+        wanted = have + [m for m in pinned if m not in have]
+        if wanted != have:
+            await Users.update_user_settings_by_id(u.id, {"ui": {"pinnedModels": wanted}})
+            log(f"pinned {wanted} for {u.name}")
 
 
 if __name__ == "__main__":

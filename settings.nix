@@ -253,6 +253,29 @@
     };
   };
 
+  # Diary (modules/journal, README "Diary"): "My Diary" next to the tutor.
+  # She tells it about her day by talking; it writes her words down under
+  # today's date, asks one question to help her remember more, and reads a
+  # day back as a short diary page in her own voice ("read my diary", "what
+  # did I do yesterday?"). Kept on this box only. You can read every day with
+  # the `diary` command, and the diary tells her so if she asks.
+  journal = {
+    enable = true;
+
+    # Name shown in the tutor's sidebar and model picker.
+    name = "My Diary";
+
+    # How far back she can ask about ("when did I go to the beach?").
+    daysBack = 31;
+
+    # Starter buttons on the empty diary screen.
+    suggestions = [
+      "Today I..."
+      "Read my diary"
+      "What did I do yesterday?"
+    ];
+  };
+
   # Coding-agent CLIs from numtide's llm-agents.nix, by package name as listed
   # at https://numtide.github.io/llm-agents.nix/ . Add a name, rebuild.
   #   goose-cli  Block's goose agent (command: goose)
