@@ -148,6 +148,28 @@
     { name = "870"; id = "Samsung_SSD_870_"; }   # QVO 1 TB, also holds the OS
   ];
 
+  # Weather in Xmobar, from the Bureau of Meteorology's anonymous FTP feeds
+  # (ftp.bom.gov.au/anon/gen/fwo/), the files BOM publishes for scripts. Its
+  # JSON app API now refuses scripts, so it isn't used. null = no weather.
+  weather = {
+    # Current temperature and rain since 9 am come from this station's
+    # observations: Canberra Airport, WMO 94926. Other ACT stations are in
+    # the same file, e.g. 94925 Tuggeranong.
+    station = "94926";
+    # Today's min/max, chance of rain and icon come from this forecast area.
+    # Its AAC code, or its name exactly as BOM writes it ("Canberra"). List
+    # them with:
+    #   curl -s ftp://ftp.bom.gov.au/anon/gen/fwo/IDN11060.xml | grep -o 'aac="[^"]*" description="[^"]*"'
+    forecastArea = "ACT_PT001";
+    # BOM product files: NSW/ACT observations, NSW/ACT précis forecasts, and
+    # the ACT warnings feed (warnings are territory-wide, not per suburb).
+    observations = "IDN60920";
+    forecasts = "IDN11060";
+    warnings = "IDZ00061.warnings_act";
+    # Clicking the weather opens this page.
+    url = "https://www.bom.gov.au/places/act/canberra/forecast/";
+  };
+
   remote = {
     # How llama-server (API + chat UI) is reachable beyond the LAN, via Tailscale:
     #   "funnel"  - public HTTPS at https://<hostName>.<tailnet>.ts.net,
