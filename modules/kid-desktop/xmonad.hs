@@ -35,12 +35,8 @@ main :: IO ()
 main =
   xmonad
     . ewmh -- lets the dock raise an app that is already open (wmctrl -a)
-    -- Three xmobars: the two dock rows (bottom) and the slim top bar.
-    . withSB
-      ( statusBarProp "xmobar" (pure def)
-          <> statusBarPropTo "_XMONAD_LOG_DOCK2" "xmobar ~/.config/xmobar/dock2" (pure def)
-          <> statusBarPropTo "_XMONAD_LOG_TOP" "xmobar ~/.config/xmobar/topbar" (pure def)
-      )
+    -- Two xmobars: the dock (bottom) and the slim top bar.
+    . withSB (statusBarProp "xmobar" (pure def) <> statusBarPropTo "_XMONAD_LOG_TOP" "xmobar ~/.config/xmobar/topbar" (pure def))
     . docks
     $ myConfig
 

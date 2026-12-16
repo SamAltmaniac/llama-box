@@ -1,8 +1,8 @@
 # Child's desktop for kidbook: llama-box's XMonad + Xmobar in LaserWave
 # colours, but with
 #   - automatic login, one full-screen app at a time, no stray hotkeys
-#   - a clickable dock at the bottom (xmobar), two rows of big picture
-#     buttons with words, one per thing made for her (`dockApps`)
+#   - a clickable dock at the bottom (xmobar): one row of big picture
+#     tiles, one per thing made for her (`dockApps`)
 #   - a slim top bar: the clock (a button to the clock and calendar),
 #     volume and brightness buttons with bars, battery, Wi-Fi
 #   - Firefox locked to the tutor, with the microphone and autoplay
@@ -45,26 +45,25 @@ let
   # ----------------------------------------------------------- dock apps
   # Everything made for her gets a button here, in dock order.
   #   id      `kid-open <id>` (also what the xmonad keys and scripts call)
-  #   emoji   the picture; label  the word under her finger
+  #   emoji   the picture, which is all the dock shows (she can't read yet)
+  #   label   its name, for grown-ups (comments, docs)
   #   colour  the button's underline
   #   run     shell code that shows the app: `web URL` or `raise CLASS || exec CMD`
-  #   row     1 = upper dock row, "talk and learn" (tutor modes)
-  #           2 = lower dock row, "make and play" (drawing, games, music...)
   # Web pages all share ONE kiosk Firefox window: a button loads its page
   # there (see the open_newwindow pref below), so she never meets tabs.
   dockApps = [
-    { id = "tutor";   emoji = "🦉"; label = "Tutor";   colour = c.pink; row = 1;   run = web settings.tutorUrl; }
-    { id = "stories"; emoji = "📖"; label = "Stories"; colour = c.yellow; row = 1; run = web (tutorMode "storytime"); }
-    { id = "maths";   emoji = "🔢"; label = "Maths";   colour = c.blue; row = 1;   run = web (tutorMode "maths"); }
-    { id = "diary";   emoji = "📔"; label = "Diary";   colour = c.purple; row = 1; run = web (tutorMode "journal"); }
+    { id = "tutor";   emoji = "🦉"; label = "Tutor";   colour = c.pink;   run = web settings.tutorUrl; }
+    { id = "stories"; emoji = "📖"; label = "Stories"; colour = c.yellow; run = web (tutorMode "storytime"); }
+    { id = "maths";   emoji = "🔢"; label = "Maths";   colour = c.blue;   run = web (tutorMode "maths"); }
+    { id = "diary";   emoji = "📔"; label = "Diary";   colour = c.purple; run = web (tutorMode "journal"); }
     # Show and tell: she talks about a drawing; it becomes a diary page.
-    { id = "showtell"; emoji = "🎤"; label = "Show";   colour = c.mint; row = 1;   run = web (tutorMode "showtell"); }
-    { id = "paint";   emoji = "🎨"; label = "Paint";   colour = c.mint; row = 2;
+    { id = "showtell"; emoji = "🎤"; label = "Show";   colour = c.mint;   run = web (tutorMode "showtell"); }
+    { id = "paint";   emoji = "🎨"; label = "Paint";   colour = c.mint;
       run = "raise tuxpaint || exec ${pkgs.tuxpaint}/bin/tuxpaint --fullscreen --native"; }
-    { id = "games";   emoji = "🧩"; label = "Games";   colour = c.pink; row = 2;
+    { id = "games";   emoji = "🧩"; label = "Games";   colour = c.pink;
       run = "raise gcompris || exec ${pkgs.gcompris}/bin/gcompris-qt"; }
     # Plain pressure-sensitive drawing book for the Wacom pen: ./sketchbook
-    { id = "sketch";  emoji = "✏️"; label = "Sketch";  colour = c.blue; row = 2;
+    { id = "sketch";  emoji = "✏️"; label = "Sketch";  colour = c.blue;
       run = "raise sketchbook || exec sketchbook"; }
   ];
   # Opened from the clock rather than a dock button.
@@ -159,29 +158,29 @@ let
   button = cmd: emoji: word: colour:
     "<action=`${cmd}` button=1><box type=Bottom width=6 color=${colour}>"
     + "<fc=${c.fg},${c.bgAlt}:0>  <fn=1>${emoji}</fn> ${word}  </fc></box></action>";
+  # A dock tile: just the picture on a pill with a coloured underline.
+  tile = cmd: emoji: colour:
+    "<action=`${cmd}` button=1><box type=Bottom width=6 color=${colour}>"
+    + "<fc=${c.fg},${c.bgAlt}:0>  <fn=1>${emoji}</fn>  </fc></box></action>";
   # An icon-only button (volume and brightness).
   iconButton = cmd: emoji:
     "<action=`${cmd}` button=1><fn=1>${emoji}</fn></action>";
 
   open = "${kidOpen}/bin/kid-open";
-  dockButtons = row: lib.concatMapStringsSep "  "
-    (a: button "${open} ${a.id}" a.emoji a.label a.colour)
-    (builtins.filter (a: a.row == row) dockApps);
+  dockButtons = lib.concatMapStringsSep "  "
+    (a: tile "${open} ${a.id}" a.emoji a.colour) dockApps;
   vol = "${kidVolume}/bin/kid-volume";
   bri = "${kidBrightness}/bin/kid-brightness";
 
-  # Bottom: the dock, two rows of app buttons, each centred. Row 2 sits on
-  # the screen edge; row 1 is placed just above it (xmobar has no "second
-  # bottom bar", hence the explicit position from settings.screen).
-  rowHeight = 120;
-  dockRow = name: row: position: border: pkgs.writeText name ''
+  # Bottom: the dock, one row of picture tiles, centred.
+  dockrc = pkgs.writeText "xmobarrc" ''
     Config { font = "Andika Bold 18"
            , additionalFonts = [ "Noto Color Emoji 18" ]
            , dpi = 192
            , bgColor = "${c.bg}"
            , fgColor = "${c.fg}"
-           , position = ${position}
-           , border = ${border}
+           , position = BottomH 120
+           , border = TopB
            , borderColor = "${c.pink}"
            , borderWidth = 4
            , lowerOnStart = True
@@ -191,14 +190,9 @@ let
            , commands = [ ]
            , sepChar = "%"
            , alignSep = "}{"
-           , template = "}${dockButtons row}{"
+           , template = "}${dockButtons}{"
            }
   '';
-  scr = settings.screen;
-  dockrc = dockRow "xmobarrc" 1
-    "Static { xpos = 0, ypos = ${toString (scr.height - 2 * rowHeight)}, width = ${toString scr.width}, height = ${toString rowHeight} }"
-    "TopB";
-  dock2rc = dockRow "dock2" 2 "BottomH ${toString rowHeight}" "NoBorder";
 
   # Top: a slim bar with the clock (a button that opens the clock and
   # calendar), then volume, brightness, battery and Wi-Fi.
@@ -383,6 +377,5 @@ in
     "d ${home}/.config/xmobar 0755 ${kid} users -"
     "L+ ${home}/.config/xmobar/xmobarrc - - - - ${dockrc}"
     "L+ ${home}/.config/xmobar/topbar - - - - ${topbarrc}"
-    "L+ ${home}/.config/xmobar/dock2 - - - - ${dock2rc}"
   ];
 }

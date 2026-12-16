@@ -49,10 +49,6 @@
     touch = false;
   };
 
-  # Panel size in pixels, for placing the dock's upper row.
-  # 15-inch: 2880 x 1800. 13-inch: 2560 x 1600.
-  screen = { width = 2880; height = 1800; };
-
   # Wi-Fi driver for the BCM4331:
   #   "b43" - open kernel driver + Broadcom firmware (default)
   #   "wl"  - Broadcom's closed driver (broadcom-sta). Use only if b43 is
