@@ -335,8 +335,9 @@
     enable = true;
 
     # Must match her laptop's trackpad setting, so the spoken hint says
-    # which way to slide two fingers. false = slide down to go down.
-    naturalScrolling = false;
+    # which way to slide two fingers. true (kidbook's Mac-style setting) =
+    # slide up to go down; false = slide down to go down.
+    naturalScrolling = true;
 
     # Extra words for "Type a word" (2-8 letters a-z, an emoji, how to say
     # it). Her name goes in /var/lib/kid-games/words.json on llama instead
