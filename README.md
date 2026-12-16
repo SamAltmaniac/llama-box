@@ -28,7 +28,7 @@ Qwen4's n-gram embedding table (`per_layer_token_embd`, roughly 13–18 GB at Q5
 ## Layout
 
 ```
-flake.nix               inputs: nixpkgs 26.11, disko, llama.cpp
+flake.nix               inputs: nixpkgs 26.11, disko, llama.cpp, llm-agents
 settings.nix            ← everything machine-specific; edit this
 hosts/llama/            boot, NVIDIA driver, GPU power caps, network, users
 modules/llama-server.nix  model download + llama-server unit
@@ -36,6 +36,7 @@ modules/desktop/        XMonad, Xmobar, Rofi, Ghostty, Firefox (LaserWave, Iosev
 modules/remote-access.nix  Tailscale + Funnel/serve for llama-server and Grafana
 modules/monitoring/     Prometheus, GPU/node exporters, Grafana + dashboard
 modules/model-storage.nix  optional RAID 0 SATA SSD array for /opt/models
+modules/agents.nix      coding-agent CLIs from numtide/llm-agents.nix
 ```
 
 ## 0. BIOS / UEFI
@@ -365,6 +366,20 @@ sudo systemctl start llama-server
 ```
 
 The mount uses `nofail`, so the box still boots if the array is missing. The model services wait for the mount (`RequiresMountsFor`), so nothing downloads onto the system disk by mistake.
+
+## Coding agents
+
+`settings.agents` lists the agent CLIs installed from [numtide/llm-agents.nix](https://numtide.github.io/llm-agents.nix/), by the package names on that page. It starts with `goose-cli` (command `goose`) and `crush`. To add one, add its name to the list and rebuild.
+
+They come prebuilt from numtide's binary cache, which `modules/agents.nix` adds to `nix.settings`. That setting only takes effect after a switch, so the **first** switch that adds the input should pass the cache by hand, or it compiles goose (Rust) locally:
+
+```fish
+sudo nixos-rebuild switch --flake .#llama \
+  --option extra-substituters https://cache.numtide.com \
+  --option extra-trusted-public-keys niks3.numtide.com-1:DTx8wZduET09hRmMtKdQDxNNthLQETkc/yaX7M4qK0g=
+```
+
+Later switches need no flags. The input deliberately doesn't follow our nixpkgs: the cache only has builds against its own pinned nixpkgs-unstable. Update the agents with `nix flake update llm-agents`.
 
 ## Tuning (settings.nix → `llm`)
 
