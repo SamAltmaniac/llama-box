@@ -11,6 +11,7 @@ in
     ./disko.nix
     ../../modules/kid-desktop
     ../../modules/kid-remote
+    ../../modules/screen-time # settings.screenTime
   ];
 
   # Story time: llama opens picture books (Zathura) and videos (mpv) on
