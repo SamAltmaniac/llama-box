@@ -170,11 +170,144 @@
     ];
   };
 
+  # Story time (modules/stories, README "Story time"): picture books for the
+  # tutor. You prepare each book ahead with the `storybook` command (download,
+  # split into pages, paint a picture per page, look through it, approve);
+  # she then picks "Story Time" in the tutor and it reads the book aloud,
+  # page by page, and answers her questions about it. Reading is offline.
+  stories = {
+    enable = true;
+
+    # Name shown in the tutor's sidebar and model picker.
+    name = "Story Time";
+
+    # The allow-list: only these books can be prepared and shown to her.
+    # Key = short name used with `storybook` (letters, digits, -).
+    #   gutenberg  Project Gutenberg ebook number (gutenberg.org/ebooks/<n>)
+    #   start/end  optional: only the text from the first line containing
+    #              `start` up to (not including) the line containing `end`,
+    #              to take one story or chapter out of a longer book
+    #   pdf        instead of gutenberg: a PDF on this box (readable by root)
+    #   pictures   for a pdf: "pdf" (default) = its own pages are the pictures,
+    #              one story page per PDF page (picture books); "paint" = a
+    #              text-only ebook, split into short pages and painted
+    #   pages      for a pdf: which PDF pages, e.g. "3-28" (skip covers, notes)
+    #   title, author   for a pdf: if its own metadata is missing or wrong
+    # Read a book yourself before adding it: old children's books can have
+    # frightening or dated passages. You can also edit a book's text before
+    # its pictures are painted (`storybook edit <name>`).
+    books = {
+      peter-rabbit      = { gutenberg = 14838; };  # Beatrix Potter. A chase; mentions Father Rabbit "put in a pie".
+      benjamin-bunny    = { gutenberg = 14407; };  # Potter. Gentle; a cat traps them under a basket for a while.
+      tom-kitten        = { gutenberg = 14837; };  # Potter. Gentle.
+      mrs-tiggy-winkle  = { gutenberg = 15137; };  # Potter. Very gentle.
+      mrs-tittlemouse   = { gutenberg = 17089; };  # Potter. Very gentle.
+      two-bad-mice      = { gutenberg = 45264; };  # Potter. Gentle mischief.
+      jeremy-fisher     = { gutenberg = 15077; };  # Potter. A big fish nearly catches him.
+      # One of your own PDFs, e.g.:
+      # gruffalo = { pdf = "/home/eric/books/gruffalo.pdf"; pages = "2-30"; };
+      # Left out on purpose (more frightening for a five-year-old):
+      #   Jemima Puddle-Duck 14814 (a fox plans to eat her), Squirrel Nutkin
+      #   14872, Mr. Tod 19805, Samuel Whiskers 15575, The Velveteen Rabbit
+      #   11757 (illness, the toys are burnt).
+    };
+
+    # Her laptop (modules/kid-remote on kidbook): Story Time can open your
+    # PDFs there in Zathura and play videos in mpv, from the laptop's
+    # /srv/kid-library/books and /videos folders. null = off.
+    # MagicDNS name and port of the laptop's kid-remote service. Copy its
+    # token here once (README, "On her laptop").
+    laptop = {
+      url = "http://kidbook:7655";
+      tokenFile = "/var/lib/storybook/laptop-token";
+    };
+
+    # Words per page. Short pages suit a five-year-old: one picture for
+    # every few sentences.
+    wordsPerPage = 60;
+
+    images = {
+      # Where pictures are painted, when you run `storybook paint`:
+      #   "local"  FLUX.2 [klein] 4B (Apache 2.0) with stable-diffusion.cpp on
+      #            one card. llama-server is stopped while it paints (both
+      #            cards are full with the LLM) and started again after, so
+      #            the tutor is off for those few minutes. Weights (~9 GB)
+      #            download into llm.modelDir/storybook on first use.
+      #   "cloud"  any OpenAI-style /v1/images/generations API (below). Only
+      #            the picture descriptions are sent; the tutor stays up.
+      backend = "local";
+
+      # Picture size, width x height (landscape fits the laptop screen).
+      size = "1024x768";
+
+      # Painting style, put in front of every picture description.
+      style = "A gentle children's picture-book illustration in soft watercolour and coloured pencil, warm pastel colours, friendly rounded characters with kind faces, cosy and calm, bright daylight, plenty of white space, no text or letters.";
+
+      local = {
+        # nvidia-smi index of the card to paint on. 1 = RTX 5070 (x16 slot:
+        # loads the weights fastest).
+        gpu = 1;
+        steps = 4; # FLUX.2 [klein] is distilled for 4 steps
+      };
+
+      cloud = {
+        # OpenAI-compatible endpoint and model, e.g. OpenAI:
+        #   baseUrl = "https://api.openai.com/v1"; model = "gpt-image-1.5";
+        # (check the provider's current model names and sizes; OpenAI's
+        # landscape size is "1536x1024", set it in `size` above).
+        baseUrl = "https://api.openai.com/v1";
+        model = "CHANGE-ME";
+        # The API key, one line, kept on the box and never in this repo:
+        #   sudo install -m 600 /dev/stdin /var/lib/storybook/image-api-key
+        keyFile = "/var/lib/storybook/image-api-key";
+      };
+    };
+  };
+
+  # Maths Time (modules/maths, README "Maths Time"): a maths game next to the
+  # tutor. Counting, adding, take away, what comes next, which has more,
+  # shapes and patterns, with pictures and spoken questions. Every question
+  # and answer is made and checked by code, not by the LLM.
+  maths = {
+    enable = true;
+
+    # Name shown in the tutor's sidebar and model picker.
+    name = "Maths Time";
+
+    # Where every activity starts: 1 = numbers to 5, 2 = to 10, 3 = to 20.
+    # It moves up after 4 right first time in a row and down after 2 misses,
+    # but only within one chat: a new chat starts here again.
+    startLevel = 1;
+  };
+  
+  # Diary (modules/journal, README "Diary"): "My Diary" next to the tutor.
+  # She tells it about her day by talking; it writes her words down under
+  # today's date, asks one question to help her remember more, and reads a
+  # day back as a short diary page in her own voice ("read my diary", "what
+  # did I do yesterday?"). Kept on this box only. You can read every day with
+  # the `diary` command, and the diary tells her so if she asks.
+  journal = {
+    enable = true;
+
+    # Name shown in the tutor's sidebar and model picker.
+    name = "My Diary";
+
+    # How far back she can ask about ("when did I go to the beach?").
+    daysBack = 31;
+
+    # Starter buttons on the empty diary screen.
+    suggestions = [
+      "Today I..."
+      "Read my diary"
+      "What did I do yesterday?"
+    ];
+  };
+
   # Clock & Calendar for her (modules/clock-calendar): a live analog clock,
   # today's calendar page, and lessons with games for reading both, spoken
   # in the tutor's voice. The lessons' answers are worked out and checked by
   # code, not the language model. Served at <tutor address>/clock/; on
-  # kidbook it's the dock's Clock button. Needs tutor.enable.
+  # kidbook, tapping the time on her top bar opens it. Needs tutor.enable.
   clockCalendar = {
     enable = true;
 

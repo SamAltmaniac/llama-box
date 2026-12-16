@@ -13,6 +13,9 @@ in
     ../../modules/monitoring
     ../../modules/model-storage.nix
     ../../modules/tutor
+    ../../modules/stories
+    ../../modules/maths
+    ../../modules/journal
     ../../modules/clock-calendar
     ../../modules/agents.nix
   ];
