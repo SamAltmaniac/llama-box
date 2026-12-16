@@ -156,7 +156,11 @@ def paginate(paras, target):
     units = []
     for p in paras:
         if len(p.split()) > target * 1.5:
-            units += re.split(r"(?<=[.!?][\"'”’]?)\s+(?=[A-Z\"'“‘])", p)
+            for piece in re.split(r"(?:(?<=[.!?])|(?<=[.!?][\"'”’]))\s+(?=[A-Z\"'“‘])", p):
+                if units and re.search(r"\b(Mr|Mrs|Ms|Dr|St|Mt)\.$", units[-1]):
+                    units[-1] += " " + piece  # "Mr." doesn't end a sentence
+                else:
+                    units.append(piece)
         else:
             units.append(p)
     pages, cur = [], []

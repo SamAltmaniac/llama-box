@@ -182,6 +182,164 @@ def show_page(name, b, n):
     return out
 
 
+# ------------------------------------------------------- paced reading practice
+# "Let's practise reading": one short line at a time, shown big and read
+# slowly ("Once... upon... a... time..."), then she reads it back into the
+# microphone. Her words (from Whisper) are compared with the line: she gets
+# praise, or help with the words she missed (big words in spoken chunks), and
+# a second go. State is an invisible marker in the message, like the pages.
+
+PRACTICE = re.compile(r"\b(practi[cs]e|read with me|let me read|my turn|i('ll| will| want to| can) read|"
+                      r"help me read|teach me (to|how to) read|learn to read)\b")
+PRACTICE_STOP = re.compile(r"\b(stop practi[cs]ing|you read|read (it )?to me|no more practi[cs]e)\b")
+SKIP = re.compile(r"\b(skip|next one|too hard|help)\b")
+PRACTICE_CHOOSE = "[](#practice-choose)"
+PRACTICE_MARK = re.compile(r"\[\]\(#practice:([a-z0-9-]+):(\d+):(\d+):(\d+)\)")
+DIGRAPHS = ("ch", "sh", "th", "ph", "wh", "ck", "ng", "qu", "gh", "wr", "kn")
+VOWELS = set("aeiouy")
+PRAISE = ["Brilliant reading!", "Wow, you read that all by yourself!", "Super reading!",
+          "Yes! That's exactly right!", "You're a great reader!"]
+MAX_LINE_WORDS = 8
+
+
+ABBREV = re.compile(r"\b(Mr|Mrs|Ms|Dr|St|Mt)\.$")
+
+
+def split_sentences(text):
+    pieces = re.split(r"(?:(?<=[.!?])|(?<=[.!?][\"'”’]))\s+", text.strip())
+    out = []
+    for p in pieces:
+        if out and ABBREV.search(out[-1]):  # "Mr." doesn't end a sentence
+            out[-1] += " " + p
+        else:
+            out.append(p)
+    return out
+
+
+def practice_lines(text):
+    """A page split into short lines a beginner can read in one go: whole
+    sentences when short, else comma-separated parts packed up to
+    MAX_LINE_WORDS words."""
+    if text.strip() == "-":
+        return []
+    text = re.sub(r"\s*--\s*", ", ", text)  # "were--Flopsy"
+    text = re.sub(r"\b([A-Z]{2,})\b", lambda m: m.group(1).capitalize(), text)  # "ONCE upon"
+    out = []
+    for sent in split_sentences(text):
+        if len(sent.split()) <= MAX_LINE_WORDS:
+            out.append(sent)
+            continue
+        cur = []
+        for part in re.split(r"(?<=[,;:])\s+", sent):
+            pw = part.split()
+            if len(cur) > 2 and len(cur) + len(pw) > MAX_LINE_WORDS:
+                out.append(" ".join(cur))
+                cur = []
+            cur += pw
+            while len(cur) > MAX_LINE_WORDS + 2:  # one very long part
+                out.append(" ".join(cur[:MAX_LINE_WORDS - 1]))
+                cur = cur[MAX_LINE_WORDS - 1:]
+        if cur:
+            out.append(" ".join(cur))
+    return [l for l in out if words(l)]
+
+
+def slow(line):
+    """Read aloud word by word: the TTS speaks each 'word...' as its own piece."""
+    ws = [re.sub(r"[^\w'’-]", "", w).strip("'’-") for w in line.split()]
+    return "... ".join(w for w in ws if w) + "..."
+
+
+def word_chunks(word):
+    """'garden' -> ['gar', 'den']: spoken chunks for sounding a big word out."""
+    w = re.sub(r"[^a-z]", "", word.lower())
+    units, i = [], 0
+    while i < len(w):
+        if w[i:i + 2] in DIGRAPHS:
+            units.append(w[i:i + 2])
+            i += 2
+        else:
+            units.append(w[i])
+            i += 1
+    isv = [u[0] in VOWELS and u != "qu" for u in units]
+    if units and units[0] == "y":
+        isv[0] = False
+    parts, cur, j = [], "", 0
+    while j < len(units):
+        cur += units[j]
+        if isv[j] and j + 1 < len(units) and not isv[j + 1]:
+            k = j + 1
+            while k < len(units) and not isv[k]:
+                k += 1
+            if k < len(units):
+                if k - (j + 1) == 1 and len(cur) > 1:
+                    parts.append(cur)
+                    cur = ""
+                elif k - (j + 1) >= 2:
+                    cur += units[j + 1]
+                    parts.append(cur)
+                    cur = ""
+                    j += 1
+        j += 1
+    if cur:
+        if parts and not any(c in VOWELS for c in cur):
+            parts[-1] += cur
+        else:
+            parts.append(cur)
+    if len(parts) > 1 and parts[-1] in ("e", "es", "ed"):
+        parts[-2] += parts.pop()
+    return parts
+
+
+def missed_words(target, heard):
+    """Words of `target` that aren't in what she read (lenient: Whisper and
+    a five-year-old's voice don't always agree)."""
+    import difflib
+    t = [w for w in words(target)]
+    said_as = {"missus": "mrs", "misses": "mrs", "mister": "mr", "doctor": "dr"}
+    h = [said_as.get(w, w) for w in words(heard)]
+    sm = difflib.SequenceMatcher(a=t, b=h, autojunk=False)
+    ok = set()
+    for a, b, n in sm.get_matching_blocks():
+        ok.update(range(a, a + n))
+    for i, w in enumerate(t):
+        if i not in ok and any(difflib.SequenceMatcher(a=w, b=x).ratio() >= 0.75 for x in h):
+            ok.add(i)
+    return [t[i] for i in range(len(t)) if i not in ok]
+
+
+def practice_state(messages):
+    for m in reversed(messages):
+        if m.get("role") != "assistant":
+            continue
+        found = PRACTICE_MARK.findall(text_of(m))
+        if not found:
+            return None
+        name, page, idx, tries = found[-1]
+        return name, int(page), int(idx), int(tries)
+    return None
+
+
+def show_line(name, b, page, idx, tries=0, before=""):
+    """The line to read, big, read aloud slowly, then her turn. Moves on to
+    the next page with a line in it when this page has run out."""
+    pages = b["pages"]
+    while page <= len(pages):
+        lines = practice_lines(pages[page - 1])
+        if idx < len(lines):
+            line = lines[idx]
+            out = f"[](#practice:{name}:{page}:{idx}:{tries})\n\n"
+            if before:
+                out += before + "\n\n"
+            if idx == 0 and tries == 0:
+                out += f"![]({URL}/{name}/p{page:02d}.webp)\n\n"
+            out += f"## {slow(line)}\n\nNow you read it to me!"
+            return out
+        page, idx = page + 1, 0
+    return (f"{before} You read the whole of {b['title']}! I'm so proud of you. "
+            "Shall we read another story?").strip()
+
+
 class Pipe:
     async def pipe(self, body, __user__=None, __task__=None):
         if __task__:
@@ -194,6 +352,10 @@ class Pipe:
         said = text_of(messages[-1]).strip().lower() if messages else ""
         library = books()
         user_name = (__user__ or {}).get("name", "")
+
+        answer = self.practice(said, messages, library)
+        if answer is not None:
+            return answer
 
         if LAPTOP_URL:
             laptop = Laptop()
@@ -248,6 +410,60 @@ class Pipe:
 
         # Anything else is a question or a thought about the story.
         return self.talk(current, library[current], page, messages, user_name)
+
+    def practice(self, said, messages, library):
+        """Paced reading practice, or None when this isn't about it."""
+        st = practice_state(messages[:-1])
+        if st and st[0] not in library:
+            st = None
+        if st is None:
+            choosing = any(m.get("role") == "assistant" and PRACTICE_CHOOSE in text_of(m)
+                           for m in messages[-2:-1])
+            if not PRACTICE.search(said) and not (choosing and match_book(said, library)):
+                return None
+            name, page = match_book(said, library), 1
+            if not name:  # the book she's reading, from the page she's on
+                name, page = where(messages[:-1], library)
+                page = max(page, 1)
+            if not name and len(library) == 1:
+                name = next(iter(library))
+            if not name:
+                if not library:
+                    return None
+                titles = spoken_list([b["title"] for b in library.values()])
+                return f"{PRACTICE_CHOOSE}\n\nYes, let's practise reading! Which story shall we use? I have {titles}."
+            return show_line(name, library[name], page, 0, before=(
+                "Let's read together! I'll read a line slowly first, then it's your turn."))
+
+        name, page, idx, tries = st
+        b = library[name]
+        lines = practice_lines(b["pages"][page - 1])
+        line = lines[idx] if idx < len(lines) else ""
+        if PRACTICE_STOP.search(said) or STOP.search(said) and len(words(said)) <= 4:
+            return (show_page(name, b, page) if page <= len(b["pages"]) else
+                    "Okay! Great practising today.")
+        if AGAIN.search(said) and len(words(said)) <= 4:
+            return show_line(name, b, page, idx, tries)
+        if SKIP.search(said) and len(words(said)) <= 4:
+            return show_line(name, b, page, idx + 1, before=f"That one says: {line}")
+
+        missed = missed_words(line, said)
+        n = len(words(line))
+        if len(missed) <= max(0, n // 6):  # (nearly) all of it
+            praise = PRAISE[(page + idx) % len(PRAISE)]
+            return show_line(name, b, page, idx + 1, before=praise)
+        if tries >= 1:  # second go: read it together and move on
+            return show_line(name, b, page, idx + 1, before=(
+                f"Good try! Let's say it together: {line} Well done for trying. Here's the next one."))
+        help_ = []
+        for w in missed[:2]:
+            parts = word_chunks(w)
+            if len(parts) > 1:
+                help_.append(f"This word is {w}. Let's sound it out: {'... '.join(parts)}... {w}!")
+            else:
+                help_.append(f"This word is {w}. Say it with me: {w}!")
+        return show_line(name, b, page, idx, tries + 1,
+                         before="Good try! " + " ".join(help_) + " Now have another go at the whole line.")
 
     async def on_laptop(self, laptop, said, messages, library, user_name):
         """Answer if this is about the laptop's books or videos, else None."""

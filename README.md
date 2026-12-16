@@ -308,7 +308,7 @@ The tutor preset is written into Open WebUI's database before each start by `mod
 
 ## Story time (picture books in the tutor)
 
-**Story Time** sits next to the Learning Buddy in her sidebar. She says "read me Peter Rabbit" and it shows the first page with its picture and reads it aloud. "Next" (or "yes", "more") turns the page, "back" and "again" do what they say, and any other question ("why did Peter lose his shoes?") gets a short answer from the tutor about the pages read so far, without spoilers. After the last page it asks her three questions about the story.
+**Story Time** sits next to the Learning Buddy in her sidebar. It reads picture books to her, helps her practise reading them herself, and can open your PDFs and videos on her laptop. She says "read me Peter Rabbit" and it shows the first page with its picture and reads it aloud. "Next" (or "yes", "more") turns the page, "back" and "again" do what they say, and any other question ("why did Peter lose his shoes?") gets a short answer from the tutor about the pages read so far, without spoilers. After the last page it asks her three questions about the story.
 
 Books are **prepared ahead** by you, never on the fly: the text is downloaded, split into short pages, and a picture is painted for every page. You look through the whole book and approve it, and only then does she see it. Reading uses no extra GPU memory and works without the internet.
 
@@ -349,6 +349,18 @@ New books show up as starter buttons in Story Time after `sudo systemctl restart
 - **`"cloud"`**: any OpenAI-style `/v1/images/generations` API, set in `stories.images.cloud` (endpoint, model name). Put the key on the box, never in this repo: `sudo install -m 600 /dev/stdin /var/lib/storybook/image-api-key`, paste it, then Ctrl-D. Only the picture descriptions leave the box. llama-server keeps running. Check the provider's current model names and sizes. OpenAI's landscape size is `1536x1024`, set it in `stories.images.size`.
 
 Every picture starts with `stories.images.style` (soft watercolour picture-book style, no text), so change the look there. The pictures are as safe as the descriptions and the model make them, and your review is the real check: nothing reaches her until you approve it.
+
+### Reading practice (paced reader)
+
+"Let's practise reading", "let me read" or "read with me" switches Story Time to practice on the book she's reading, from the page she's on. With one book ready it starts on that one, otherwise it asks which.
+
+1. It shows one short line in big letters (a whole sentence, or a part of up to 8 words), with the page's picture, and reads it slowly, one word at a time.
+2. She reads the line back into the microphone.
+3. If she got (nearly) all of it, she gets praise and the next line. If not, it helps with up to two words she missed: big words are sounded out in chunks ("gar... den... garden!"), short ones are said for her to repeat. Then she has another go. After a second try they read it together and move on.
+
+"Again" repeats the line, "skip" or "too hard" moves on, and "stop practising" goes back to normal reading on the same page. Practice works with the chat books, not yet with PDFs open in Zathura.
+
+**Limits.** Her reading is checked from Whisper's transcript, and Whisper sometimes hears the right word when she said something close. So the check is generous, and it doesn't replace sitting with her. Voice mode (the waveform button) makes it hands-free: she reads, and it answers.
 
 ### On her laptop: PDFs in Zathura, videos in mpv
 
