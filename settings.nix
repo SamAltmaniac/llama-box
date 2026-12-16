@@ -128,6 +128,26 @@
     extraArgs = [ ];
   };
 
+  # Coding-agent CLIs from numtide's llm-agents.nix, by package name as listed
+  # at https://numtide.github.io/llm-agents.nix/ . Add a name, rebuild.
+  #   goose-cli  Block's goose agent (command: goose)
+  #   crush      Charm's terminal coding agent
+  agents = [
+    "goose-cli"
+    "crush"
+  ];
+
+  # SATA SSDs shown as dots in the Xmobar storage widget, in this order.
+  # `id` is the start of the drive's name in /dev/disk/by-id after "ata-"
+  # (check with: ls /dev/disk/by-id/ | grep -v part), so the order doesn't
+  # depend on sdX letters, which change between boots.
+  sataDrives = [
+    { name = "840"; id = "Samsung_SSD_840_"; }   # 250 GB
+    { name = "850"; id = "Samsung_SSD_850_"; }   # EVO 500 GB
+    { name = "860"; id = "Samsung_SSD_860_"; }   # EVO 500 GB
+    { name = "870"; id = "Samsung_SSD_870_"; }   # QVO 1 TB, also holds the OS
+  ];
+
   remote = {
     # How llama-server (API + chat UI) is reachable beyond the LAN, via Tailscale:
     #   "funnel"  - public HTTPS at https://<hostName>.<tailnet>.ts.net,

@@ -1,5 +1,5 @@
 # Local desktop on the RTX 5070: XMonad + Xmobar + Rofi + Ghostty + Firefox,
-# Zathura, Emacs, Neovim, Zed, fish shell.
+# Zathura, Emacs, Neovim, Zed, Yazi, fish shell.
 # LaserWave colours, Iosevka. Dotfiles are linked into the user's ~/.config
 # from the Nix store, so the repo is the source of truth. Edit them here,
 # not in ~/.config.
@@ -20,6 +20,8 @@ let
           END { if (NR) printf "<fc=#b381c5>gpu</fc> %s", out }'
   '';
 
+  # "● llm :8080": green while llama-server runs, grey when stopped. The port
+  # comes from settings.llm.port, the same value llama-server is started with.
   llmStatus = pkgs.writeShellScript "xmobar-llm" ''
     dot() {
       if ${pkgs.systemd}/bin/systemctl is-active --quiet "$1"; then
@@ -28,17 +30,25 @@ let
         printf '<fc=#91889b>○ %s</fc>' "$2"
       fi
     }
-    dot llama-server.service llm
+    dot llama-server.service "llm :${toString settings.llm.port}"
   '';
 
-  # Storage link health, e.g. "chipset 8.0 GT/s x4  sata 4/4".
+  # Storage link health, e.g. "chipset 8.0 GT/s x4  sata ● ● ● ●".
   # The CPU-to-chipset PCIe link (00:01.1) carries all four onboard SATA
   # ports. It was forced to Gen3 with a UEFI variable that a BIOS reset,
   # CMOS clear or flash quietly undoes, which drops the RAID from ~2.2 GB/s
-  # to ~830 MB/s. Red unless the link is 8 GT/s. "sata n/m" counts drives at
-  # 6.0 Gbps out of the ports with a drive linked; red if any is slower
-  # (the 840 has dropped to 3.0/1.5 Gbps before). Plain sysfs, no root.
+  # to ~830 MB/s. Red unless the link is 8 GT/s.
+  #
+  # Then one dot per drive in settings.sataDrives, always in that order
+  # (840 850 860 870 by default), whatever sdX names the drives got this boot:
+  #   mint ●  linked at 6.0 Gbps and an in-sync member of an md array
+  #   red ●   there, but on a slower link (the 840 has dropped to 3.0/1.5
+  #           Gbps before) or not in an assembled array
+  #   red ○   not detected at all
+  # Any drive that isn't mint is also named after the dots with the reason,
+  # e.g. "sata ● ○ ● ●  850 off". Plain sysfs and /dev/disk/by-id, no root.
   chipsetLink = "0000:00:01.1";
+  sataDrives = settings.sataDrives or [ ];
   linkStatus = pkgs.writeShellScript "xmobar-link" ''
     red='#ff3e7b' ok='#74dfc4' label='#91889b'
     d=/sys/bus/pci/devices/${chipsetLink}
@@ -51,18 +61,51 @@ let
     speed=''${speed% PCIe}
     printf '<fc=%s>chipset</fc> <fc=%s>%s x%s</fc>' "$label" "$c" "''${speed:-?}" "''${width:-?}"
 
-    # Ports with nothing attached read "<unknown>".
-    fast=0 up=0
-    for f in /sys/class/ata_link/*/sata_spd; do
-      [ -r "$f" ] || continue
-      case "$(cat "$f")" in
-        "<unknown>") ;;
-        6.0*) up=$((up + 1)); fast=$((fast + 1)) ;;
-        *) up=$((up + 1)) ;;
+    # drive <label> <by-id prefix>: prints its dot; adds to $bad if not ok.
+    bad=""
+    drive() {
+      local name=$1 dev="" link spd problem="" p part h
+      for p in /dev/disk/by-id/ata-"$2"*; do
+        case "$p" in *-part*) continue ;; esac
+        [ -e "$p" ] && { dev=$(readlink -f "$p"); dev=''${dev##*/}; break; }
+      done
+      if [ -z "$dev" ] || [ ! -e "/sys/block/$dev" ]; then
+        printf ' <fc=%s>○</fc>' "$red"; bad="$bad $name off"; return
+      fi
+      # The block device's sysfs path runs through its ATA port, ".../ataN/...".
+      link=$(readlink -f "/sys/block/$dev")
+      if [[ $link =~ /ata([0-9]+)/ ]]; then
+        spd=$(cat "/sys/class/ata_link/link''${BASH_REMATCH[1]}/sata_spd" 2>/dev/null)
+      fi
+      case "$spd" in
+        6.0*) ;;
+        [0-9]*) problem="''${spd%% *}G" ;; # e.g. "3.0 Gbps" -> 3.0G
+        *) problem=down ;;                  # "<unknown>": link down
       esac
-    done
-    if [ "$fast" -eq "$up" ] && [ "$up" -gt 0 ]; then c=$ok; else c=$red; fi
-    printf '  <fc=%s>sata</fc> <fc=%s>%s/%s</fc>' "$label" "$c" "$fast" "$up"
+      # In sync in an md array: a partition held by mdN whose member state
+      # says in_sync.
+      if [ -z "$problem" ]; then
+        problem=raid
+        for part in /sys/block/"$dev"/"$dev"*; do
+          for h in "$part"/holders/md*; do
+            [ -e "$h" ] || continue
+            grep -q in_sync "/sys/block/''${h##*/}/md/dev-''${part##*/}/state" 2>/dev/null && problem=""
+          done
+        done
+      fi
+      if [ -z "$problem" ]; then
+        printf ' <fc=%s>●</fc>' "$ok"
+      else
+        printf ' <fc=%s>●</fc>' "$red"; bad="$bad $name $problem"
+      fi
+    }
+
+    printf '  <fc=%s>sata</fc>' "$label"
+    ${lib.concatMapStrings (d: ''
+      drive ${lib.escapeShellArg d.name} ${lib.escapeShellArg d.id}
+    '') sataDrives}
+    [ -n "$bad" ] && printf '  <fc=%s>%s</fc>' "$red" "''${bad# }"
+    true
   '';
 
   xmobarrc = pkgs.writeText "xmobarrc" ''
@@ -111,6 +154,24 @@ in
   users.users.${user}.shell = pkgs.fish;
 
   programs.neovim.enable = true;
+
+  # Yazi terminal file manager. The nixpkgs wrapper already puts its preview
+  # helpers (poppler, ffmpeg, imagemagick, chafa, 7zz, fd, rg, fzf, zoxide) on
+  # its PATH; Ghostty shows image previews natively.
+  programs.yazi.enable = true;
+  # The NixOS module has no fish integration (that's Home Manager), so add the
+  # upstream `y` wrapper: quitting yazi with `q` leaves fish in yazi's last
+  # directory (`Q` quits without changing directory).
+  programs.fish.interactiveShellInit = ''
+    function y
+      set -l tmp (mktemp -t "yazi-cwd.XXXXXX")
+      command yazi $argv --cwd-file="$tmp"
+      if read -z cwd < "$tmp"; and [ "$cwd" != "$PWD" ]; and test -d "$cwd"
+        builtin cd -- "$cwd"
+      end
+      command rm -f -- "$tmp"
+    end
+  '';
 
   # PDFs open in Zathura by default (rofi/Firefox "open with").
   xdg.mime.defaultApplications."application/pdf" = "org.pwmt.zathura.desktop";
