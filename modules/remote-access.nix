@@ -1,8 +1,11 @@
 # Tailscale, plus exposing services over HTTPS on this node's ts.net name:
 #   llama-server (API + chat UI)  https://<host>.<tailnet>.ts.net        (port 443)
 #   Grafana dashboard             https://<host>.<tailnet>.ts.net:8443
-# Each is "funnel" (public internet), "tailnet" (your Tailscale devices only)
-# or null, via settings.remote.expose / settings.remote.dashboard.
+#   Tutor (Open WebUI)            https://<host>.<tailnet>.ts.net:<tutor.httpsPort>
+#   Story Time pictures           the same, under /stories/ (modules/stories)
+# llama-server and Grafana are each "funnel" (public internet), "tailnet"
+# (your Tailscale devices only) or null, via settings.remote.expose /
+# settings.remote.dashboard. The tutor is always tailnet-only.
 #
 # One-time manual step after the first switch:  sudo tailscale up
 # (prints a login URL). For Funnel, also allow it for this node in the
@@ -19,7 +22,10 @@ let
       --bg --yes --https=${toString httpsPort} ${target} </dev/null || rc=1
   '';
 
-  anything = r.expose != null || r.dashboard != null;
+  tutor = settings.tutor or { enable = false; };
+  stories = settings.stories or { enable = false; };
+
+  anything = r.expose != null || r.dashboard != null || tutor.enable;
 
   exposeScript = pkgs.writeShellScript "llama-tailscale-expose" ''
     set -u
@@ -41,6 +47,14 @@ let
 
     ${lib.optionalString (r.expose != null) (publish r.expose 443 (toString settings.llm.port))}
     ${lib.optionalString (r.dashboard != null) (publish r.dashboard 8443 "3000")}
+    ${lib.optionalString tutor.enable
+      (publish "tailnet" tutor.httpsPort (toString config.services.open-webui.port))}
+    ${lib.optionalString (tutor.enable && stories.enable) ''
+      # Story Time's pictures (approved books only), on the tutor's address.
+      echo "Publishing /var/lib/storybook/public at :${toString tutor.httpsPort}/stories (tailnet)"
+      timeout 60 ${ts} serve --bg --yes --https=${toString tutor.httpsPort} \
+        --set-path /stories /var/lib/storybook/public </dev/null || rc=1
+    ''}
 
     ${ts} serve status
     exit $rc
@@ -65,7 +79,7 @@ in
   };
 
   systemd.services.llama-tailscale-expose = lib.mkIf anything {
-    description = "Expose llama-server / Grafana via Tailscale";
+    description = "Expose llama-server / Grafana / tutor via Tailscale";
     wantedBy = [ "multi-user.target" ];
     wants = [ "tailscaled.service" "network-online.target" ];
     after = [ "tailscaled.service" "network-online.target" ];

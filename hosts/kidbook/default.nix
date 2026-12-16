@@ -10,7 +10,16 @@ in
     ./hardware.nix
     ./disko.nix
     ../../modules/kid-desktop
+    ../../modules/kid-remote
   ];
+
+  # Story time: llama opens picture books (Zathura) and videos (mpv) on
+  # this screen over Tailscale (modules/kid-remote).
+  services.kid-remote = {
+    enable = true;
+    user = settings.kid.name;
+    parent = settings.parent.name;
+  };
 
   networking.hostName = settings.hostName;
   time.timeZone = settings.timeZone;
