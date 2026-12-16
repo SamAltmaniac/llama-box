@@ -251,7 +251,7 @@ The Prometheus scrape and Grafana ports are LAN/localhost only. Only Grafana's l
 
 ## Desktop (local display on the 5070)
 
-XMonad with Xmobar, Rofi, Ghostty and Firefox, in the [LaserWave](https://github.com/Jaredk3nt/laserwave) colour scheme with Iosevka Nerd Font. It also installs Zathura (MuPDF PDF backend, LaserWave colours, the default PDF viewer), Emacs, Neovim, Zed (command `zeditor`), and fish as your login shell. Everything lives in `modules/desktop/`:
+XMonad with Xmobar, Rofi, Ghostty and Firefox, in the [LaserWave](https://github.com/Jaredk3nt/laserwave) colour scheme with Iosevka Nerd Font. It also installs Zathura (MuPDF PDF backend, LaserWave colours, the default PDF viewer), Emacs, Neovim, Zed (command `zeditor`), the Yazi file manager (run `y` in fish; it leaves you in the directory you quit in), and fish as your login shell. Everything lives in `modules/desktop/`:
 
 | File | What |
 |---|---|
@@ -291,6 +291,7 @@ After changing anything in `modules/desktop/`, run `nixos-rebuild switch`, then:
 - **Ghostty or Rofi:** open a new window; they read their config at start.
 - **Fonts:** log out and back in.
 - **Login shell (fish):** takes effect at your next login.
+- **Yazi `y` function:** open a new fish shell (or run `exec fish`).
 
 ## Switching models
 

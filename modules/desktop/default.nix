@@ -1,5 +1,5 @@
 # Local desktop on the RTX 5070: XMonad + Xmobar + Rofi + Ghostty + Firefox,
-# Zathura, Emacs, Neovim, Zed, fish shell.
+# Zathura, Emacs, Neovim, Zed, Yazi, fish shell.
 # LaserWave colours, Iosevka. Dotfiles are linked into the user's ~/.config
 # from the Nix store, so the repo is the source of truth. Edit them here,
 # not in ~/.config.
@@ -152,6 +152,24 @@ in
   users.users.${user}.shell = pkgs.fish;
 
   programs.neovim.enable = true;
+
+  # Yazi terminal file manager. The nixpkgs wrapper already puts its preview
+  # helpers (poppler, ffmpeg, imagemagick, chafa, 7zz, fd, rg, fzf, zoxide) on
+  # its PATH; Ghostty shows image previews natively.
+  programs.yazi.enable = true;
+  # The NixOS module has no fish integration (that's Home Manager), so add the
+  # upstream `y` wrapper: quitting yazi with `q` leaves fish in yazi's last
+  # directory (`Q` quits without changing directory).
+  programs.fish.interactiveShellInit = ''
+    function y
+      set -l tmp (mktemp -t "yazi-cwd.XXXXXX")
+      command yazi $argv --cwd-file="$tmp"
+      if read -z cwd < "$tmp"; and [ "$cwd" != "$PWD" ]; and test -d "$cwd"
+        builtin cd -- "$cwd"
+      end
+      command rm -f -- "$tmp"
+    end
+  '';
 
   # PDFs open in Zathura by default (rofi/Firefox "open with").
   xdg.mime.defaultApplications."application/pdf" = "org.pwmt.zathura.desktop";
