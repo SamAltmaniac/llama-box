@@ -326,6 +326,27 @@
     ];
   };
 
+  # Weekly note for you (modules/learning-note, README "Weekly note"): what
+  # she asked about, read and practised, and anything worth a chat, from
+  # every activity above. Counts and quotes come from code; the local model
+  # only words a short opening and sorts her questions into topics. Read it
+  # in the tutor (the "Weekly Note" model, admin accounts only) or with
+  # `learning-note` on this box. Kept on this box only.
+  learningNote = {
+    enable = true;
+
+    # Name of the admin-only model in the tutor.
+    name = "Weekly Note";
+
+    # When this week's note is made (systemd calendar time). It is made
+    # again early on Monday, so Sunday evening is in it too.
+    when = "Sun 18:00";
+
+    # Use after bedtime (or before 5 am) is pointed out in the note:
+    # "weekday time, weekend time". Keep it the same as kidbook's screensOff.
+    bedtime = "18:30,19:00";
+  };
+
   # Coding-agent CLIs from numtide's llm-agents.nix, by package name as listed
   # at https://numtide.github.io/llm-agents.nix/ . Add a name, rebuild.
   #   goose-cli  Block's goose agent (command: goose)

@@ -51,6 +51,7 @@ in
         CONFIG_FILE = "${appConfig}";
         PRIVATE_EVENTS = "${stateDir}/events.json";
         CACHE_DIR = "${stateDir}/speech";
+        PROGRESS_FILE = "${stateDir}/progress.jsonl"; # read by modules/learning-note
         KOKORO_URL = "http://127.0.0.1:8880/v1/audio/speech"; # modules/tutor
         KOKORO_VOICE = t.voice;
         KOKORO_SPEED = toString t.speed;
