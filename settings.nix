@@ -169,6 +169,82 @@
     ];
   };
 
+  # Story time (modules/stories, README "Story time"): picture books for the
+  # tutor. You prepare each book ahead with the `storybook` command (download,
+  # split into pages, paint a picture per page, look through it, approve);
+  # she then picks "Story Time" in the tutor and it reads the book aloud,
+  # page by page, and answers her questions about it. Reading is offline.
+  stories = {
+    enable = true;
+
+    # Name shown in the tutor's sidebar and model picker.
+    name = "Story Time";
+
+    # The allow-list: only these books can be prepared and shown to her.
+    # Key = short name used with `storybook` (letters, digits, -).
+    #   gutenberg  Project Gutenberg ebook number (gutenberg.org/ebooks/<n>)
+    #   start/end  optional: only the text from the first line containing
+    #              `start` up to (not including) the line containing `end`,
+    #              to take one story or chapter out of a longer book
+    # Read a book yourself before adding it: old children's books can have
+    # frightening or dated passages. You can also edit a book's text before
+    # its pictures are painted (`storybook edit <name>`).
+    books = {
+      peter-rabbit      = { gutenberg = 14838; };  # Beatrix Potter. A chase; mentions Father Rabbit "put in a pie".
+      benjamin-bunny    = { gutenberg = 14407; };  # Potter. Gentle; a cat traps them under a basket for a while.
+      tom-kitten        = { gutenberg = 14837; };  # Potter. Gentle.
+      mrs-tiggy-winkle  = { gutenberg = 15137; };  # Potter. Very gentle.
+      mrs-tittlemouse   = { gutenberg = 17089; };  # Potter. Very gentle.
+      two-bad-mice      = { gutenberg = 45264; };  # Potter. Gentle mischief.
+      jeremy-fisher     = { gutenberg = 15077; };  # Potter. A big fish nearly catches him.
+      # Left out on purpose (more frightening for a five-year-old):
+      #   Jemima Puddle-Duck 14814 (a fox plans to eat her), Squirrel Nutkin
+      #   14872, Mr. Tod 19805, Samuel Whiskers 15575, The Velveteen Rabbit
+      #   11757 (illness, the toys are burnt).
+    };
+
+    # Words per page. Short pages suit a five-year-old: one picture for
+    # every few sentences.
+    wordsPerPage = 60;
+
+    images = {
+      # Where pictures are painted, when you run `storybook paint`:
+      #   "local"  FLUX.2 [klein] 4B (Apache 2.0) with stable-diffusion.cpp on
+      #            one card. llama-server is stopped while it paints (both
+      #            cards are full with the LLM) and started again after, so
+      #            the tutor is off for those few minutes. Weights (~9 GB)
+      #            download into llm.modelDir/storybook on first use.
+      #   "cloud"  any OpenAI-style /v1/images/generations API (below). Only
+      #            the picture descriptions are sent; the tutor stays up.
+      backend = "local";
+
+      # Picture size, width x height (landscape fits the laptop screen).
+      size = "1024x768";
+
+      # Painting style, put in front of every picture description.
+      style = "A gentle children's picture-book illustration in soft watercolour and coloured pencil, warm pastel colours, friendly rounded characters with kind faces, cosy and calm, bright daylight, plenty of white space, no text or letters.";
+
+      local = {
+        # nvidia-smi index of the card to paint on. 1 = RTX 5070 (x16 slot:
+        # loads the weights fastest).
+        gpu = 1;
+        steps = 4; # FLUX.2 [klein] is distilled for 4 steps
+      };
+
+      cloud = {
+        # OpenAI-compatible endpoint and model, e.g. OpenAI:
+        #   baseUrl = "https://api.openai.com/v1"; model = "gpt-image-1.5";
+        # (check the provider's current model names and sizes; OpenAI's
+        # landscape size is "1536x1024", set it in `size` above).
+        baseUrl = "https://api.openai.com/v1";
+        model = "CHANGE-ME";
+        # The API key, one line, kept on the box and never in this repo:
+        #   sudo install -m 600 /dev/stdin /var/lib/storybook/image-api-key
+        keyFile = "/var/lib/storybook/image-api-key";
+      };
+    };
+  };
+
   # Coding-agent CLIs from numtide's llm-agents.nix, by package name as listed
   # at https://numtide.github.io/llm-agents.nix/ . Add a name, rebuild.
   #   goose-cli  Block's goose agent (command: goose)
