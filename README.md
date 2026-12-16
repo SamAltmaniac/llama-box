@@ -309,7 +309,7 @@ The tutor preset is written into Open WebUI's database before each start by `mod
 
 ## Story time (picture books in the tutor)
 
-**Story Time** sits next to the Learning Buddy in her sidebar. She says "read me Peter Rabbit" and it shows the first page with its picture and reads it aloud. "Next" (or "yes", "more") turns the page, "back" and "again" do what they say, and any other question ("why did Peter lose his shoes?") gets a short answer from the tutor about the pages read so far, without spoilers. After the last page it asks her three questions about the story.
+**Story Time** sits next to the Learning Buddy in her sidebar. It reads picture books to her, helps her practise reading them herself, and can open your PDFs and videos on her laptop. She says "read me Peter Rabbit" and it shows the first page with its picture and reads it aloud. "Next" (or "yes", "more") turns the page, "back" and "again" do what they say, and any other question ("why did Peter lose his shoes?") gets a short answer from the tutor about the pages read so far, without spoilers. After the last page it asks her three questions about the story.
 
 Books are **prepared ahead** by you, never on the fly: the text is downloaded, split into short pages, and a picture is painted for every page. You look through the whole book and approve it, and only then does she see it. Reading uses no extra GPU memory and works without the internet.
 
@@ -350,6 +350,45 @@ New books show up as starter buttons in Story Time after `sudo systemctl restart
 - **`"cloud"`**: any OpenAI-style `/v1/images/generations` API, set in `stories.images.cloud` (endpoint, model name). Put the key on the box, never in this repo: `sudo install -m 600 /dev/stdin /var/lib/storybook/image-api-key`, paste it, then Ctrl-D. Only the picture descriptions leave the box. llama-server keeps running. Check the provider's current model names and sizes. OpenAI's landscape size is `1536x1024`, set it in `stories.images.size`.
 
 Every picture starts with `stories.images.style` (soft watercolour picture-book style, no text), so change the look there. The pictures are as safe as the descriptions and the model make them, and your review is the real check: nothing reaches her until you approve it.
+
+### Reading practice (paced reader)
+
+"Let's practise reading", "let me read" or "read with me" switches Story Time to practice on the book she's reading, from the page she's on. With one book ready it starts on that one, otherwise it asks which.
+
+1. It shows one short line in big letters (a whole sentence, or a part of up to 8 words), with the page's picture, and reads it slowly, one word at a time.
+2. She reads the line back into the microphone.
+3. If she got (nearly) all of it, she gets praise and the next line. If not, it helps with up to two words she missed: big words are sounded out in chunks ("gar... den... garden!"), short ones are said for her to repeat. Then she has another go. After a second try they read it together and move on.
+
+"Again" repeats the line, "skip" or "too hard" moves on, and "stop practising" goes back to normal reading on the same page. Practice works with the chat books, not yet with PDFs open in Zathura.
+
+**Limits.** Her reading is checked from Whisper's transcript, and Whisper sometimes hears the right word when she said something close. So the check is generous, and it doesn't replace sitting with her. Voice mode (the waveform button) makes it hands-free: she reads, and it answers.
+
+### On her laptop: PDFs in Zathura, videos in mpv
+
+Story Time can also open things on her laptop (kidbook). It uses a small helper there, `modules/kid-remote`, which can only open files in two folders you fill: `/srv/kid-library/books/*.pdf` and `/srv/kid-library/videos/*`. The file name is the title, so `the-gruffalo.pdf` becomes "The Gruffalo". There's no review step for these, because you chose the files.
+
+- "Read the Gruffalo": the PDF opens in Zathura, full screen, one page at a time, and Story Time reads that page's words aloud. Scanned pages are read with OCR. "Next", "back", "again", "start again" and "stop" work the same as in the chat, and so do questions about the story.
+- "Watch dino dance": the video plays full screen in mpv. "Pause", "keep playing" and "stop" control it.
+- "Which stories do you have?" lists the chat books, the PDFs and the videos.
+
+The helper listens on port 7655 over Tailscale only, since the laptop's firewall trusts only `tailscale0`, and every request needs its token. It has no way to run anything else. Setup:
+
+1. On the laptop, enable it (in the kidbook host config) and rebuild:
+   ```nix
+   imports = [ ../../modules/kid-remote ];
+   services.kid-remote = { enable = true; user = "kid"; parent = "eric"; };
+   ```
+2. Copy the token it made over to llama, then restart the tutor:
+   ```fish
+   ssh kidbook sudo cat /var/lib/kid-remote/token | sudo install -m 600 /dev/stdin /var/lib/storybook/laptop-token
+   sudo systemctl restart open-webui
+   ```
+3. Put files in place from llama:
+   ```fish
+   scp ~/books/the-gruffalo.pdf kidbook:/srv/kid-library/books/
+   ```
+
+`stories.laptop.url` in `settings.nix` is the laptop's address (MagicDNS name `kidbook`). Set `laptop = null` to turn this off. If the laptop is off or asleep, Story Time carries on with the chat books.
 
 ### How it fits together
 
@@ -420,9 +459,11 @@ Keys (Super = the Windows key):
 | `Super+q` | restart xmonad into the latest build (after `nixos-rebuild switch`) |
 | `Super+Shift+q` | log out |
 
-The bar shows workspaces, layout and window title on the left. On the right it shows llama-server status (● running / ○ stopped), storage link health, each card's utilisation and VRAM, CPU, memory, and the date.
+The bar shows workspaces, layout and window title on the left. On the right it shows llama-server status (● running / ○ stopped), storage link health, each card's utilisation and VRAM, CPU, memory, Canberra weather, and the date, with a `|` between sections.
 
 Storage link health reads like `chipset 8.0 GT/s x4  sata ● ● ● ●` and refreshes every minute. The first part is the CPU-to-chipset PCIe link that carries all four SATA ports; it turns red if it is not at 8 GT/s (Gen3), for example after a BIOS reset undoes the forced Gen3 setting, which cuts the model array to about a third of its speed. Then there is one dot per SATA drive, in the order of `settings.sataDrives` (840, 850, 860, 870), found by model in `/dev/disk/by-id` so the order never depends on `sdX` letters. A mint ● is a drive linked at 6.0 Gbps and in sync in the md array. A red ● is a drive that is there but on a slower link or not in an assembled array, and a red ○ is a drive that isn't detected. Any drive that isn't mint is also named after the dots with the reason: `840 3.0G` (slow link), `840 down` (link down), `840 raid` (not in the array) or `840 off` (missing). For example, `sata ● ○ ● ●  850 off`.
+
+Weather reads like `󰖕 21° 12/27 󰖗 0.4mm 30%  ⚠ Severe Thunderstorm +1`: today's forecast icon, the latest temperature at Canberra Airport, today's forecast min/max, rain since 9 am, today's chance of rain, then any current ACT warnings in red (the first one named, `+N` for the rest). Clicking it opens BOM's Canberra forecast page. It comes from the Bureau of Meteorology's anonymous FTP feeds (observations IDN60920, précis forecasts IDN11060, ACT warnings IDZ00061), not BOM's JSON app API, which started refusing scripts in December 2026. The bar checks every minute, but each file is only downloaded when the cached copy is older than 10 minutes (observations, warnings) or an hour (forecast), and a failed download waits 5 minutes before retrying. Offline it keeps showing the last data, greyed with a `?` after two hours, or `wx offline` if it has never downloaded anything. The cache is in `~/.cache/xmobar-weather/`. Station, forecast area and feeds are in `settings.weather`; set it to `null` to hide the weather.
 
 After changing anything in `modules/desktop/`, run `nixos-rebuild switch`, then:
 - **xmonad.hs:** press `Super+q`.
