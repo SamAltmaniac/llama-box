@@ -29,6 +29,8 @@ in
       "/var/lib/storybook" # prepared and approved picture books
     ] ++ lib.optionals (settings.clockCalendar.enable or false) [
       "/var/lib/clock-calendar/events.json" # birthdays
+    ] ++ [
+      "/var/lib/learning-note" # weekly parent notes (modules/learning-note); skipped until it exists
     ];
     sqlite = lib.optionals owui.enable [ "${owui.stateDir}/data/webui.db" ];
     exclude = [
