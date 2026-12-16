@@ -2,7 +2,7 @@
 # colours, but with
 #   - automatic login, one full-screen app at a time, no stray hotkeys
 #   - a tall clickable dock at the bottom (xmobar): big picture buttons
-#     with words (Tutor, Paint, Games), volume and brightness buttons with
+#     with words (Tutor, Paint, Games, Sketch), volume and brightness buttons with
 #     bars, battery, Wi-Fi and a clock
 #   - Firefox locked to the tutor, with the microphone and autoplay
 #     pre-allowed there so voice chat never shows a permission prompt
@@ -45,7 +45,8 @@ let
       tutor) raise firefox || exec firefox --kiosk ${lib.escapeShellArg settings.tutorUrl} ;;
       paint) raise tuxpaint || exec ${pkgs.tuxpaint}/bin/tuxpaint --fullscreen --native ;;
       games) raise gcompris || exec ${pkgs.gcompris}/bin/gcompris-qt ;;
-      *) echo "usage: kid-open tutor|paint|games" >&2; exit 2 ;;
+      sketch) raise sketchbook || exec sketchbook ;;
+      *) echo "usage: kid-open tutor|paint|games|sketch" >&2; exit 2 ;;
     esac
   '';
 
@@ -159,11 +160,13 @@ let
                ]
            , sepChar = "%"
            , alignSep = "}{"
-           , template = "  ${button "${open} tutor" "🦉" "Tutor" c.pink}   ${button "${open} paint" "🎨" "Paint" c.blue}   ${button "${open} games" "🧩" "Games" c.mint} }{ ${iconButton "${vol} down" "🔉"}%vol%${iconButton "${vol} up" "🔊"}   ${iconButton "${bri} down" "🔅"}%bright%${iconButton "${bri} up" "🔆"}   %battery%  %wifi%  %date%  "
+           , template = "  ${button "${open} tutor" "🦉" "Tutor" c.pink}   ${button "${open} paint" "🎨" "Paint" c.blue}   ${button "${open} games" "🧩" "Games" c.mint}   ${button "${open} sketch" "✏️" "Sketch" c.purple} }{ ${iconButton "${vol} down" "🔉"}%vol%${iconButton "${vol} up" "🔊"}   ${iconButton "${bri} down" "🔅"}%bright%${iconButton "${bri} up" "🔆"}   %battery%  %wifi%  %date%  "
            }
   '';
 in
 {
+  imports = [ ./sketchbook ];
+
   assertions = [{
     assertion = urlParts != null;
     message = "hosts/kidbook/settings.nix: tutorUrl must look like https://host[:port]/path";
