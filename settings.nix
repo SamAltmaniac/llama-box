@@ -326,6 +326,25 @@
     ];
   };
 
+  # Music Time for her (modules/music): a piano with rainbow keys played on
+  # the laptop's home row, and games for copying tunes, keeping a beat,
+  # hearing up and down, and following songs. Sound is made in the browser;
+  # code checks every answer, not the language model. Served at
+  # <tutor address>/music/. Needs tutor.enable.
+  music = {
+    enable = true;
+
+    # Words on the keys under the pictures: "none", "letters" (C D E) or
+    # "solfege" (do re mi).
+    noteNames = "none";
+
+    # Black keys on the piano screen (the games use the white keys only).
+    blackKeys = true;
+
+    # Loudness of the instruments, above 0 up to 1 (speech isn't affected).
+    volume = 0.8;
+  };
+
   # Coding-agent CLIs from numtide's llm-agents.nix, by package name as listed
   # at https://numtide.github.io/llm-agents.nix/ . Add a name, rebuild.
   #   goose-cli  Block's goose agent (command: goose)

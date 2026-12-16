@@ -4,6 +4,7 @@
 #   Tutor (Open WebUI)            https://<host>.<tailnet>.ts.net:<tutor.httpsPort>
 #   Story Time pictures           the same, under /stories/ (modules/stories)
 #   Clock & Calendar              the same, under /clock/ (modules/clock-calendar)
+#   Music Time                    the same, under /music/ (modules/music)
 # llama-server and Grafana are each "funnel" (public internet), "tailnet"
 # (your Tailscale devices only) or null, via settings.remote.expose /
 # settings.remote.dashboard. The tutor is always tailnet-only.
@@ -26,6 +27,7 @@ let
   tutor = settings.tutor or { enable = false; };
   stories = settings.stories or { enable = false; };
   clock = settings.clockCalendar or { enable = false; };
+  music = settings.music or { enable = false; };
 
   anything = r.expose != null || r.dashboard != null || tutor.enable;
 
@@ -62,6 +64,12 @@ let
       echo "Publishing Clock & Calendar at :${toString tutor.httpsPort}/clock (tailnet)"
       timeout 60 ${ts} serve --bg --yes --https=${toString tutor.httpsPort} \
         --set-path /clock http://127.0.0.1:${toString config.services.clock-calendar.port} </dev/null || rc=1
+    ''}
+    ${lib.optionalString (tutor.enable && music.enable) ''
+      # Music Time games, on the tutor's address (modules/music).
+      echo "Publishing Music Time at :${toString tutor.httpsPort}/music (tailnet)"
+      timeout 60 ${ts} serve --bg --yes --https=${toString tutor.httpsPort} \
+        --set-path /music http://127.0.0.1:${toString config.services.music-time.port} </dev/null || rc=1
     ''}
 
     ${ts} serve status
