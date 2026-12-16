@@ -1,8 +1,8 @@
 # Child's desktop for kidbook: llama-box's XMonad + Xmobar in LaserWave
 # colours, but with
 #   - automatic login, one full-screen app at a time, no stray hotkeys
-#   - a tall clickable dock at the bottom (xmobar): big picture buttons
-#     with words, one per thing made for her (`dockApps`)
+#   - a clickable dock at the bottom (xmobar), two rows of big picture
+#     buttons with words, one per thing made for her (`dockApps`)
 #   - a slim top bar: the clock (a button to the clock and calendar),
 #     volume and brightness buttons with bars, battery, Wi-Fi
 #   - Firefox locked to the tutor, with the microphone and autoplay
@@ -48,19 +48,21 @@ let
   #   emoji   the picture; label  the word under her finger
   #   colour  the button's underline
   #   run     shell code that shows the app: `web URL` or `raise CLASS || exec CMD`
+  #   row     1 = upper dock row, "talk and learn" (tutor modes)
+  #           2 = lower dock row, "make and play" (drawing, games, music...)
   # Web pages all share ONE kiosk Firefox window: a button loads its page
   # there (see the open_newwindow pref below), so she never meets tabs.
   dockApps = [
-    { id = "tutor";   emoji = "🦉"; label = "Tutor";   colour = c.pink;   run = web settings.tutorUrl; }
-    { id = "stories"; emoji = "📖"; label = "Stories"; colour = c.yellow; run = web (tutorMode "storytime"); }
-    { id = "maths";   emoji = "🔢"; label = "Maths";   colour = c.blue;   run = web (tutorMode "maths"); }
-    { id = "diary";   emoji = "📔"; label = "Diary";   colour = c.purple; run = web (tutorMode "journal"); }
-    { id = "paint";   emoji = "🎨"; label = "Paint";   colour = c.mint;
+    { id = "tutor";   emoji = "🦉"; label = "Tutor";   colour = c.pink; row = 1;   run = web settings.tutorUrl; }
+    { id = "stories"; emoji = "📖"; label = "Stories"; colour = c.yellow; row = 1; run = web (tutorMode "storytime"); }
+    { id = "maths";   emoji = "🔢"; label = "Maths";   colour = c.blue; row = 1;   run = web (tutorMode "maths"); }
+    { id = "diary";   emoji = "📔"; label = "Diary";   colour = c.purple; row = 1; run = web (tutorMode "journal"); }
+    { id = "paint";   emoji = "🎨"; label = "Paint";   colour = c.mint; row = 2;
       run = "raise tuxpaint || exec ${pkgs.tuxpaint}/bin/tuxpaint --fullscreen --native"; }
-    { id = "games";   emoji = "🧩"; label = "Games";   colour = c.pink;
+    { id = "games";   emoji = "🧩"; label = "Games";   colour = c.pink; row = 2;
       run = "raise gcompris || exec ${pkgs.gcompris}/bin/gcompris-qt"; }
     # Plain pressure-sensitive drawing book for the Wacom pen: ./sketchbook
-    { id = "sketch";  emoji = "✏️"; label = "Sketch";  colour = c.blue;
+    { id = "sketch";  emoji = "✏️"; label = "Sketch";  colour = c.blue; row = 2;
       run = "raise sketchbook || exec sketchbook"; }
   ];
   # Opened from the clock rather than a dock button.
@@ -160,20 +162,24 @@ let
     "<action=`${cmd}` button=1><fn=1>${emoji}</fn></action>";
 
   open = "${kidOpen}/bin/kid-open";
-  dockButtons = lib.concatMapStringsSep "  "
-    (a: button "${open} ${a.id}" a.emoji a.label a.colour) dockApps;
+  dockButtons = row: lib.concatMapStringsSep "  "
+    (a: button "${open} ${a.id}" a.emoji a.label a.colour)
+    (builtins.filter (a: a.row == row) dockApps);
   vol = "${kidVolume}/bin/kid-volume";
   bri = "${kidBrightness}/bin/kid-brightness";
 
-  # Bottom: the dock, app buttons only, centred.
-  dockrc = pkgs.writeText "xmobarrc" ''
+  # Bottom: the dock, two rows of app buttons, each centred. Row 2 sits on
+  # the screen edge; row 1 is placed just above it (xmobar has no "second
+  # bottom bar", hence the explicit position from settings.screen).
+  rowHeight = 120;
+  dockRow = name: row: position: border: pkgs.writeText name ''
     Config { font = "Andika Bold 18"
            , additionalFonts = [ "Noto Color Emoji 18" ]
            , dpi = 192
            , bgColor = "${c.bg}"
            , fgColor = "${c.fg}"
-           , position = BottomH 120
-           , border = TopB
+           , position = ${position}
+           , border = ${border}
            , borderColor = "${c.pink}"
            , borderWidth = 4
            , lowerOnStart = True
@@ -183,9 +189,14 @@ let
            , commands = [ ]
            , sepChar = "%"
            , alignSep = "}{"
-           , template = "}${dockButtons}{"
+           , template = "}${dockButtons row}{"
            }
   '';
+  scr = settings.screen;
+  dockrc = dockRow "xmobarrc" 1
+    "Static { xpos = 0, ypos = ${toString (scr.height - 2 * rowHeight)}, width = ${toString scr.width}, height = ${toString rowHeight} }"
+    "TopB";
+  dock2rc = dockRow "dock2" 2 "BottomH ${toString rowHeight}" "NoBorder";
 
   # Top: a slim bar with the clock (a button that opens the clock and
   # calendar), then volume, brightness, battery and Wi-Fi.
@@ -370,5 +381,6 @@ in
     "d ${home}/.config/xmobar 0755 ${kid} users -"
     "L+ ${home}/.config/xmobar/xmobarrc - - - - ${dockrc}"
     "L+ ${home}/.config/xmobar/topbar - - - - ${topbarrc}"
+    "L+ ${home}/.config/xmobar/dock2 - - - - ${dock2rc}"
   ];
 }

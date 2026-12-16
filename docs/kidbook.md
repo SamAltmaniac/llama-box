@@ -17,8 +17,9 @@ llama (Open WebUI, served tailnet-only over HTTPS).
 ## What she gets
 
 - **Auto-login**, no password, no admin rights.
-- **The dock** (bottom, LaserWave colours, Andika, a typeface made for children
-  learning to read): one picture-and-word button for everything made for her:
+- **The dock** (bottom, two rows, LaserWave colours, Andika, a typeface made
+  for children learning to read): one picture-and-word button for everything
+  made for her. The upper row is talk and learn, the lower row make and play:
   **🦉 Tutor**, **📖 Stories**, **🔢 Maths**, **📔 Diary** (tutor modes on llama),
   **🎨 Paint** (Tux Paint), **🧩 Games** (GCompris) and **✏️ Sketch** (see
   [Sketch and the Wacom tablet](#sketch-and-the-wacom-tablet)). Clicking one brings it
@@ -210,9 +211,10 @@ on the Mac once.)
 
 - **Add a button:** one entry in `dockApps` in
   `modules/kid-desktop/default.nix`. It holds the id (`kid-open <id>`), the
-  emoji, the word, a colour, and how to open it: `web URL` for a page on llama,
-  or `raise CLASS || exec CMD` for an app. With six buttons the dock leaves
-  room for about two more on the 15-inch and one on a 13-inch.
+  emoji, the word, a colour, the row (1 talk and learn, 2 make and play), and
+  how to open it: `web URL` for a page on llama, or `raise CLASS || exec CMD`
+  for an app. Each row holds about seven buttons on the 15-inch and six on a
+  13-inch. On a 13-inch, also set `screen` in settings.nix.
 - **Keys:** `modules/kid-desktop/xmonad.hs`.
 - **Let her browse more:** `browser.allowedSites`, or `browser.lockToTutor = false`.
 - **Wi-Fi drops:** set `wifiDriver = "wl"` (Broadcom's closed driver). It is
