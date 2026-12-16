@@ -263,6 +263,22 @@
     };
   };
 
+  # Maths Time (modules/maths, README "Maths Time"): a maths game next to the
+  # tutor. Counting, adding, take away, what comes next, which has more,
+  # shapes and patterns, with pictures and spoken questions. Every question
+  # and answer is made and checked by code, not by the LLM.
+  maths = {
+    enable = true;
+
+    # Name shown in the tutor's sidebar and model picker.
+    name = "Maths Time";
+
+    # Where every activity starts: 1 = numbers to 5, 2 = to 10, 3 = to 20.
+    # It moves up after 4 right first time in a row and down after 2 misses,
+    # but only within one chat: a new chat starts here again.
+    startLevel = 1;
+  };
+
   # Coding-agent CLIs from numtide's llm-agents.nix, by package name as listed
   # at https://numtide.github.io/llm-agents.nix/ . Add a name, rebuild.
   #   goose-cli  Block's goose agent (command: goose)

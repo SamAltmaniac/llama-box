@@ -14,6 +14,7 @@ in
     ../../modules/model-storage.nix
     ../../modules/tutor
     ../../modules/stories
+    ../../modules/maths
     ../../modules/agents.nix
   ];
 

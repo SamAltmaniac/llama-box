@@ -37,6 +37,7 @@ modules/remote-access.nix  Tailscale + Funnel/serve for llama-server and Grafana
 modules/monitoring/     Prometheus, GPU/node exporters, Grafana + dashboard
 modules/model-storage.nix  optional RAID 0 SATA SSD array for /opt/models
 modules/tutor/          Open WebUI "Learning Buddy" for a child, with local speech
+modules/maths/          "Maths Time": a maths game next to the tutor, checked by code
 modules/agents.nix      coding-agent CLIs from numtide/llm-agents.nix
 ```
 
@@ -396,6 +397,39 @@ The helper listens on port 7655 over Tailscale only, since the laptop's firewall
 | `storybook` command | `modules/stories/storybook.py`. Runs as root (it reads llama-server's key and stops/starts it). Books are kept in `/var/lib/storybook/books/` |
 | Approved books | `/var/lib/storybook/public/NAME/` (`book.json` + `pNN.webp`), served by Tailscale at `https://llama.<tailnet>.ts.net:4443/stories/`, the tutor's own address, tailnet only |
 | Story Time reader | `modules/stories/story-time.py`, an Open WebUI pipe that `sync-stories.py` installs before every start, with the tutor's prompt plus story rules. It also pins the tutor and Story Time in her sidebar. Edit it in the repo, not in the admin panel. |
+
+## Maths Time (a maths game in the tutor)
+
+**Maths Time** sits in her sidebar next to the Learning Buddy and Story Time. She taps a starter button or just says what she'd like ("let's count", "take away", "surprise me"), and it shows a picture and asks out loud: *"3 ducks are in the pond. 2 more swim over. How many ducks are there now?"* She answers by voice or by typing.
+
+| Activity | Level 1 | Level 2 | Level 3 |
+|---|---|---|---|
+| Counting (how many frogs?) | 1 to 5 | 3 to 10 | 6 to 20, in rows of ten |
+| Adding (some more come along) | to 5 | to 10 | to 20 |
+| Take away (some go away) | from 5 | from 10 | from 20 |
+| What comes next | after, to 10 | before and after, to 10 | to 20 |
+| Which has more | pictures to 5 | pictures to 10 | numbers to 20 |
+| Shapes | corners and sides of a triangle, square, star | adds the circle | several shapes at once |
+| Patterns | red, blue, red, blue | AAB and ABB | ABC and AABB |
+
+- **Right:** praise, then the reason with the counting she can copy ("Start at 3 and count on 2 more: four, five. 3 and 2 make 5."), then the next one.
+- **Wrong:** "Good try! Not quite", a clue (for take away, the ones that went are crossed out), and the same question again. Wrong a second time, they work it out together and move on. Saying "help" or "I don't know" gives the clue too.
+- **Level:** every activity starts at `settings.nix` → `maths.startLevel`. Four right first time in a row moves up a level, two worked-out answers in a row move down, and she can say "harder" or "easier".
+- **Exploring:** every few questions there's something to try at home ("Line up 5 grapes, eat 1, and count how many are left"). After five questions she's offered three related things to do next. Saying "stop" or "bye" ends with her score and three things to try with a grown-up.
+
+**Why the sums are done by code.** Language models are unreliable at arithmetic and at counting things in a picture, and a tutor that's confidently wrong about 3 + 2 does harm. So the questions, answers, checking, clues and explanations all come from `modules/maths/maths-time.py`, plain Python, and the pictures are drawn from the same numbers the answer is worked out from. The LLM is only asked when she says something that isn't an answer ("why is zero nothing?"). It gets the tutor's prompt plus "don't do sums or counting", and if its reply still states a sum or number fact that's wrong ("two and two make five", "a triangle has four sides"), the reply is replaced with "Let's ask Dad about it later". That check catches facts said the way you'd say them to a child, not every possible wording, so the model is told not to do sums at all as well.
+
+**Pictures** are emoji, which Open WebUI leaves out when it reads an answer aloud: the screen shows the ducks, the voice only asks the question. The laptop has Noto Color Emoji for them.
+
+**Setup:** nothing beyond the tutor's. After the rebuild, `sudo systemctl restart open-webui` installs it and pins it in her sidebar (`journalctl -u open-webui -b | grep maths-sync`).
+
+**Testing the game without the box:**
+```fish
+python3 -I modules/maths/test_maths_time.py
+```
+It generates thousands of questions at every level and checks each answer against what its picture shows, checks how answers are heard ("fife", "for", "it's seven"), and plays through whole games with a stand-in for the LLM.
+
+**Limits.** Whisper has to hear her answer as a number, and a small child's "four" can come out as "for" or "fore". Those are accepted when they're the whole answer. If it mishears, she can tap the answer in instead. Her level and score live in the chat itself, so a new chat starts at `startLevel` again. You can read her answers like any other chat (Admin Panel → Users → Chats).
 
 ## Desktop (local display on the 5070)
 
