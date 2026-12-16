@@ -18,12 +18,15 @@ llama (Open WebUI, served tailnet-only over HTTPS).
 
 - **Auto-login**, no password, no admin rights.
 - **The dock** (bottom, LaserWave colours, Andika, a typeface made for children
-  learning to read): picture-and-word buttons **🦉 Tutor**, **📖 Stories** (the tutor's
-  `storytime` preset, from the story-time PR), **🎨 Paint** (Tux
-  Paint) and **🧩 Games** (GCompris). Clicking one brings that app up, starting
-  it if needed. On the right: 🔉 / 🔊 volume with a five-block bar, 🔅 / 🔆
-  brightness with a bar, battery, and the time. "🚫 no wifi" appears only when
-  the Wi-Fi is down.
+  learning to read): one picture-and-word button for everything made for her:
+  **🦉 Tutor**, **📖 Stories**, **🔢 Maths**, **📔 Diary** (tutor modes on llama),
+  **🎨 Paint** (Tux Paint) and **🧩 Games** (GCompris). Clicking one brings it
+  up. The tutor modes share one Firefox window, and a button loads its page
+  there, so she never sees tabs.
+- **The top bar** (slim): the day and time, which is also a button that opens
+  the clock and calendar app on llama, plus 🔉 / 🔊 volume and 🔅 / 🔆
+  brightness with five-block bars, and the battery. "🚫 no wifi" appears only
+  when the Wi-Fi is down.
 - **One app fills the screen.** No borders, tiling or workspaces. The tutor
   opens at login.
 - **Keys that do nothing harmful.** All XMonad keys and mouse bindings are
@@ -167,12 +170,11 @@ nixos-rebuild switch --flake .#kidbook --target-host eric@kidbook --sudo --ask-s
 
 ## Changing things
 
-- **Dock buttons, colours, sizes:** `dockrc` and `button` in
-  `modules/kid-desktop/default.nix`. With four app buttons the dock fills
-  the 15-inch (2880 px). On a 13-inch (2560 px) the clock gets cut off, so
-  drop a button there.
-- **Apps behind the buttons:** `kid-open` in the same file. Raising works by
-  window class via `wmctrl`.
+- **Add a button:** one entry in `dockApps` in
+  `modules/kid-desktop/default.nix`. It holds the id (`kid-open <id>`), the
+  emoji, the word, a colour, and how to open it: `web URL` for a page on llama,
+  or `raise CLASS || exec CMD` for an app. With six buttons the dock leaves
+  room for about two more on the 15-inch and one on a 13-inch.
 - **Keys:** `modules/kid-desktop/xmonad.hs`.
 - **Let her browse more:** `browser.allowedSites`, or `browser.lockToTutor = false`.
 - **Wi-Fi drops:** set `wifiDriver = "wl"` (Broadcom's closed driver). It is
