@@ -128,6 +128,55 @@
     extraArgs = [ ];
   };
 
+  # Basalt (modules/basalt, README "Basalt"): a second engine for trying
+  # Qwen4-35B-A3B in Basalt's NVFP4 pack. It and llama-server never run at
+  # once: `sudo systemctl start basalt` stops llama-server, and
+  # `sudo systemctl start llama-server` stops Basalt.
+  basalt = {
+    enable = true;
+
+    # true = Basalt instead of llama-server at boot. Leave false while testing.
+    autostart = false;
+
+    # Its own port, so nothing aimed at llama-server reaches it by accident.
+    port = 8081;
+    alias = "qwen4-35b-basalt"; # model id in /v1/models
+
+    # Downloaded once into <llm.modelDir>/basalt/. NVFP4 = 34.4 GB, of which
+    # ~10.7 GiB is the n-gram table, read from the SSDs as it runs.
+    pack = {
+      repo = "jesdga/Qwen4-35B-A3B-Basalt";
+      file = "Qwen4-35B-A3B-NVFP4.basalt";
+    };
+
+    # Cards by nvidia-smi index (CUDA0 = 5060 Ti on the x1 riser, CUDA1 =
+    # 5070 on x16). The first is the main card: it runs every layer and
+    # reads any experts that spill to RAM, so it is the 5070 on the fast
+    # link. "peer": the 5060 Ti holds the experts the 5070 has no room for
+    # and computes them in place, so only activations cross the x1 link.
+    # One card alone: gpu = "1"; gpuMode = null;
+    gpu = "1,0";
+    gpuMode = "peer";
+
+    maxContext = 65536;
+    kv = "int8"; # upstream's recommendation; "nvfp4" is smaller
+
+    # "direct": the n-gram table's rows are read from the array (4 KiB
+    # reads) and take no RAM. "ram": the table (~10.7 GiB) is locked in RAM
+    # at start; faster rows, but tight with 32 GB.
+    pleIo = "direct";
+
+    # Engine settings (Basalt docs/configuration/index.md). Defaults sized
+    # for this 32 GB box with the tutor running: keep 4 GiB free for the
+    # rest of the system, and a smaller page-locked checkpoint pool than
+    # the 4 GiB default (one slot runs at a time anyway).
+    engineSettings = {
+      ram-reserve-mib = 4096;
+      checkpoint-pool-mib = 1024;
+    };
+    extraModelSettings = { };
+  };
+
   # Learning buddy for a child (modules/tutor, README "Tutor"): Open WebUI
   # with a locked tutor preset that answers out loud and listens, all on
   # this box. Her name is NOT set here (this repo is public): the prompt uses

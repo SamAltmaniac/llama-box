@@ -564,6 +564,47 @@ To add a model, copy a profile:
 - `context`: context size for this model.
 - `args`: extra llama-server flags for this model only.
 
+## Basalt (second engine, Qwen4 test)
+
+[Basalt](https://github.com/jesdga95/basalt) is a Blackwell-only engine with its own NVFP4 pack of Qwen4-35B-A3B (34.4 GB), published at 100–390 tok/s on a single RTX 5060 Ti. `modules/basalt` packages its v0.8.0 Linux release and runs it as `basalt.service` on port 8081, set by `settings.basalt`. It never runs beside llama-server, because both want the GPUs: starting one stops the other.
+
+The defaults: the 5070 (on x16) is the main card and the 5060 Ti a peer that holds the experts the 5070 has no room for, `int8` KV, 64K context, and the pack's n-gram table read straight from the array (`pleIo = "direct"`, 4 KiB reads while it runs) rather than locked in RAM.
+
+```fish
+nixos-rebuild switch --flake .#llama --sudo
+journalctl -fu basalt-fetch                     # one-off 34.4 GB download into <llm.modelDir>/basalt/
+basalt doctor                                   # driver, cards, cuBLAS, Python: one line per problem
+
+# What fits where, without loading anything (prints JSON, exits):
+env CUDA_DEVICE_ORDER=PCI_BUS_ID basalt --model /opt/models/basalt/Qwen4-35B-A3B-NVFP4.basalt \
+    --serve --kv int8 --max-context 65536 --gpu 1,0 --gpu-mode peer --gpu-plan
+
+sudo systemctl start basalt                     # stops llama-server
+journalctl -fu basalt                           # load progress; ready when it says "ready"
+curl -s localhost:8081/v1/chat/completions -H "Authorization: Bearer $key" \
+    -H 'Content-Type: application/json' \
+    -d '{"messages":[{"role":"user","content":"Explain RAID 0 in two sentences."}],"max_tokens":400}'
+# Stats page: http://llama:8081/   Back to llama.cpp: sudo systemctl start llama-server
+```
+
+`$key` is the first key line of `/var/lib/llama-secrets/api-keys` (Basalt uses the same key file as llama-server).
+
+Benchmarks with Basalt's own community preset, so the numbers compare with [other people's runs](https://basaltllm.com/community/). The bench starts its own engine, so stop the server first. `CUDA_VISIBLE_DEVICES` picks the cards (main first):
+
+```fish
+sudo systemctl stop basalt llama-server
+mkdir -p ~/basalt-runs
+set pack /opt/models/basalt/Qwen4-35B-A3B-NVFP4.basalt
+env CUDA_DEVICE_ORDER=PCI_BUS_ID CUDA_VISIBLE_DEVICES=1,0 basalt-bench --community --model $pack --community-dir ~/basalt-runs   # 5070 + 5060 Ti peer
+env CUDA_DEVICE_ORDER=PCI_BUS_ID CUDA_VISIBLE_DEVICES=1   basalt-bench --community --model $pack --community-dir ~/basalt-runs   # 5070 alone
+env CUDA_DEVICE_ORDER=PCI_BUS_ID CUDA_VISIBLE_DEVICES=0   basalt-bench --community --model $pack --community-dir ~/basalt-runs   # 5060 Ti alone (x1)
+```
+
+Notes:
+- Keep the pack on the SSD array (`llm.modelDir` must be the array's mount point): with `pleIo = "direct"` the n-gram rows are read from it for every token. `pleIo = "ram"` locks ~10.7 GiB of RAM instead.
+- To make Basalt the default at boot, set `basalt.autostart = true`. The tutor and other apps talk to llama-server on port 8080 and the `qwen4-35b` id, so they don't use Basalt until they are pointed at it.
+- The release is built for Ubuntu. Here its binaries are patched for NixOS, and the server runs on nixpkgs' Python with nixpkgs' package versions instead of upstream's exact pins. To update, change `version` and `hash` in `modules/basalt/package.nix`.
+
 ## Model storage (optional SATA SSD array)
 
 Two spare SATA SSDs striped together (RAID 0) read at roughly 1 GB/s, about twice one drive. That speeds up model loading and any expert streaming that spills to disk. Capacity is twice the smaller drive (two 240/250 GB drives give about 480 GB). If one drive dies the array is lost, which is fine for model files: they re-download.
