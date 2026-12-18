@@ -40,6 +40,7 @@ modules/tutor/          Open WebUI "Learning Buddy" for a child, with local spee
 modules/maths/          "Maths Time": a maths game next to the tutor, checked by code
 modules/journal/        "My Diary" next to the tutor, and the `diary` command
 modules/agents.nix      coding-agent CLIs from numtide/llm-agents.nix
+modules/opencode.nix    OpenCode 2 agent server on the local model, for the phone app
 hosts/kidbook/           a child's laptop (2012 Retina MacBook Pro) for the voice tutor
 modules/kid-desktop/     its XMonad + clickable dock + locked Firefox; see docs/kidbook.md
 ```
@@ -664,6 +665,41 @@ sudo nixos-rebuild switch --flake .#llama \
 ```
 
 Later switches need no flags. The input deliberately doesn't follow our nixpkgs: the cache only has builds against its own pinned nixpkgs-unstable. Update the agents with `nix flake update llm-agents`.
+
+## OpenCode (agent from your phone)
+
+`settings.opencode` runs [OpenCode 2](https://opencode.ai) as an always-on agent server on this box, using the local model, so the **OpenCode** app for iPhone/iPad (free, by Anomaly, iOS 26+) can drive it: start sessions in a repo, watch it work, read diffs and approve tool calls. The agent runs as your user, in your home folder, with your tools. Nothing goes to a cloud model unless you add one.
+
+What `modules/opencode.nix` sets up:
+
+- `opencode` (OpenCode 2; numtide's `opencode2` package under its upstream name) and `opencode-pair`.
+- The `opencode` service: `opencode serve --service` as your user on `127.0.0.1:49374`. It is your OpenCode "background service", so `opencode` in a terminal attaches to the same server and sessions as the phone. Its password is generated once and kept in `~/.config/opencode/service.json`.
+- `/etc/opencode/opencode.json` with two providers: `llama` (llama-server, `:8080`, model `settings.llm.model`) and `basalt` (`:8081`, when Basalt is enabled). The default model is whichever engine starts at boot; switch per session in the app. Only one engine runs at a time, so pick the one that is running. The API key is copied for your user to `/var/lib/opencode/llm-key` at boot.
+- Tailscale HTTPS at `https://llama.<tailnet>.ts.net:4096`, your Tailscale devices only (not Funnel).
+
+### Pairing the phone
+
+The first rebuild needs the newer agents flake (for `opencode2`):
+
+```fish
+nix flake update llm-agents
+sudo nixos-rebuild switch --flake .#llama
+```
+
+1. On the phone: Tailscale on, then install **OpenCode** from the App Store.
+2. On llama: `opencode-pair`. It prints a one-time link and a QR code (valid 5 minutes, works once).
+3. In the app, scan the QR code (or paste the link into the server address field).
+
+The phone stays signed in until the server password changes. To sign every device out: `opencode service set password (openssl rand -base64 32)` then `sudo systemctl restart opencode`.
+
+Check it: `systemctl status opencode opencode-tailscale-serve`, `opencode service status`, `tailscale serve status`.
+
+### Notes
+
+- Stop it with `sudo systemctl stop opencode`, not `opencode service stop` (systemd restarts it).
+- `opencode pair --remote` would expose the server to the internet through OpenCode's public relay. Not needed with Tailscale; don't.
+- Settings in `/etc/opencode/opencode.json` win over `~/.config/opencode/opencode.json`. Add MCP servers, agents or a cloud provider via `settings.opencode.extraConfig`.
+- `httpsPort = null` keeps it on localhost only; then pair over `ssh -L 49374:127.0.0.1:49374 llama` and plain `opencode pair`.
 
 ## Tuning (settings.nix → `llm`)
 
