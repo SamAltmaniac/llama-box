@@ -28,6 +28,7 @@
     let
       system = "x86_64-linux";
       settings = import ./settings.nix;
+      laptopSettings = import ./hosts/laptop/settings.nix;
       specialArgs = { inherit inputs settings; };
     in
     {
@@ -38,6 +39,21 @@
         modules = [
           disko.nixosModules.disko
           ./hosts/llama
+        ];
+      };
+
+      # The coding laptop (Dell Precision 5680, RTX 2000 Ada): llama's
+      # desktop and shell on Intel graphics with NVIDIA PRIME offload. Named
+      # by its hostName ("laptop"); see docs/laptop.md.
+      nixosConfigurations.${laptopSettings.hostName} = nixpkgs.lib.nixosSystem {
+        inherit system;
+        specialArgs = {
+          inherit inputs;
+          settings = laptopSettings;
+        };
+        modules = [
+          disko.nixosModules.disko
+          ./hosts/laptop
         ];
       };
 
