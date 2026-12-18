@@ -169,6 +169,22 @@
           ple-io = "direct";
         };
       }
+      # Uncensored Qwen4 (community "Unbound" abliterated pack, same size and
+      # layout as the official one; Apache-2.0). Uncomment to download it and
+      # serve it beside the official model. Keep it away from the tutor,
+      # which only ever talks to llama-server.
+      # {
+      #   alias = "qwen4-35b-unbound-basalt";
+      #   repo = "nokeepai/Qwen4-35B-A3B-Unbound-Basalt";
+      #   file = "Qwen4-35B-A3B-Unbound-NVFP4.basalt"; # 34.4 GB
+      #   settings = {
+      #     gpu = "1,0";
+      #     gpu-mode = "peer";
+      #     max-context = 65536;
+      #     kv = "int8";
+      #     ple-io = "direct";
+      #   };
+      # }
       {
         # Qwen3.8-Flash-Next 177B (6B active), Unsloth UD-IQ1_S: 70.4 GB.
         # ~28 GB on the cards, hot experts in RAM, the rest read from the
