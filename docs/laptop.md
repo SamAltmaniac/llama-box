@@ -8,10 +8,11 @@ sound, brightness keys, lid and screen lock, external monitors, battery.
 
 | File | What |
 |---|---|
-| `hosts/laptop/settings.nix` | everything to edit: disk, GPU bus IDs, encryption, DPI |
+| `hosts/laptop/settings.nix` | everything to edit: disk, boot loader, GPU bus IDs, DPI |
+| `hosts/laptop/hardware-configuration.nix` | an existing install's partitions (you copy it in) |
 | `hosts/laptop/default.nix` | network, users, sound, lock, touchpad, monitors |
 | `hosts/laptop/hardware.nix` | Intel graphics + NVIDIA PRIME offload, power, webcam |
-| `hosts/laptop/disko.nix` | ESP, swap, LUKS-encrypted ext4 root |
+| `hosts/laptop/disko.nix` | fresh installs only: ESP, swap, LUKS-encrypted ext4 root |
 | `modules/desktop/` | the desktop, shared with llama |
 
 The user account, time zone, weather and agent list come from the top-level
@@ -46,10 +47,74 @@ reboot or shut down. The last three ask again first.
 The screen also locks on suspend and after 10 minutes idle. Closing the lid
 suspends, unless an external monitor is plugged in.
 
-## Install
+## Switch an existing install (nothing wiped)
+
+If the laptop already runs NixOS, it can switch to this config in place.
+Its partitions, files, home folder and password stay as they are. This is the
+default: `disk = null` in `hosts/laptop/settings.nix`.
+
+Commands are for fish. Run them on the laptop.
+
+1. **Get the repo.**
+
+   ```fish
+   git clone https://github.com/SamAltmaniac/llama-box ~/llama-box
+   cd ~/llama-box
+   ```
+
+2. **Copy in the current disk layout.** NixOS wrote it at install time.
+
+   ```fish
+   cp /etc/nixos/hardware-configuration.nix hosts/laptop/
+   git add hosts/laptop/hardware-configuration.nix
+   ```
+
+   It holds partition UUIDs only, nothing secret, so it is fine to commit.
+
+3. **Read three things off the current system** and put them in
+   `hosts/laptop/settings.nix`:
+
+   ```fish
+   grep -rh 'boot.loader\|stateVersion' /etc/nixos/   # boot loader + stateVersion
+   findmnt -n -o TARGET -t vfat                        # EFI partition: /boot or /boot/efi
+   lspci -D | grep -Ei 'vga|3d'                        # GPU bus IDs
+   ```
+
+   - `boot.loader`: `"grub"` if the output mentions `grub.enable = true`,
+     otherwise `"systemd-boot"`.
+   - `boot.efiMountPoint`: what `findmnt` printed.
+   - `stateVersion`: copy the exact string (e.g. `"25.05"`). Don't raise it.
+   - `gpu`: lspci prints hex (`0000:01:00.0`), the setting wants decimal
+     (`PCI:1:0:0`).
+
+   The user account is `user.name` in the top-level `settings.nix`
+   (`eric`). If your login on the laptop has a different name, change it
+   there, or the switch makes a second, empty account.
+
+4. **Build first, then switch at the next boot.** The build alone checks
+   everything without touching the running system. `boot` instead of `switch`
+   avoids swapping the graphics driver under a running X session.
+
+   ```fish
+   git add -A
+   nixos-rebuild build --flake .#laptop --option experimental-features 'nix-command flakes'
+   sudo nixos-rebuild boot --flake .#laptop --option experimental-features 'nix-command flakes'
+   reboot
+   ```
+
+   The `--option` part is only needed if flakes aren't enabled yet. After
+   this, they are.
+
+If anything is wrong after the reboot, pick the previous generation in the
+boot menu. Every earlier configuration is still there.
+
+Then `sudo tailscale up` once, as in step 5 below.
+
+## Fresh install (wipes the disk)
 
 This WIPES the disk named in `settings.disk`. Copy anything you want to keep
-off the laptop first.
+off the laptop first. Set `disk` to the disk's `/dev/disk/by-id/...` path
+(it is `null` for the in-place switch above).
 
 1. **BIOS (F2 at the Dell logo).** Turn **Secure Boot** off. Under
    *Storage*, set **AHCI/NVMe** instead of *RAID On* if you can. (If you
@@ -113,5 +178,6 @@ Firmware and BIOS updates come from Dell through LVFS:
 - **Webcam.** The 5680's camera is an Intel IPU6 MIPI sensor. Linux needs an
   extra driver stack for it, and it doesn't work reliably. `webcam = true` in
   settings turns on NixOS's IPU6 support (`ipu6ep`) to try it.
-- **No hibernation.** Swap gets a fresh random key each boot.
+- **No hibernation** on a fresh install: swap gets a fresh random key each
+  boot. An existing install keeps whatever swap it had.
 - **Fingerprint reader** is not set up.

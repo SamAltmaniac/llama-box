@@ -14,15 +14,35 @@ in
 
   inherit (shared) timeZone user weather agents;
 
-  # Install target. `ls -l /dev/disk/by-id/ | grep nvme` on the laptop.
-  # The install WIPES this whole disk.
-  disk = "/dev/disk/by-id/CHANGE-ME";
+  # null = keep the laptop's current NixOS install and its partitions: the
+  # disks come from hosts/laptop/hardware-configuration.nix, a copy of the
+  # laptop's /etc/nixos/hardware-configuration.nix (docs/laptop.md,
+  # "Switch an existing install"). Nothing is wiped.
+  # Or a fresh install that WIPES the disk: its /dev/disk/by-id/... path
+  # (`ls -l /dev/disk/by-id/ | grep nvme`), laid out by disko.nix.
+  disk = null;
 
-  # true = the root filesystem is LUKS-encrypted; you type the passphrase
-  # at every boot (disko asks for it once during the install). Swap always
-  # gets a fresh random key per boot, so there is no hibernation.
+  # Fresh installs only (disk != null). true = the root filesystem is
+  # LUKS-encrypted; you type the passphrase at every boot. Swap always gets
+  # a fresh random key per boot, so there is no hibernation.
   encrypt = true;
   swapSize = "16G";
+
+  # Boot loader. On an existing install, keep the one it already uses:
+  # `grep -r boot.loader /etc/nixos/` shows it.
+  #   loader        "systemd-boot" or "grub" (GRUB in EFI mode)
+  #   efiMountPoint where the EFI partition is mounted: "/boot", or
+  #                 "/boot/efi" on many older installs (`findmnt -n -o
+  #                 TARGET -t vfat` prints it)
+  boot = {
+    loader = "systemd-boot";
+    efiMountPoint = "/boot";
+  };
+
+  # The NixOS release this machine was FIRST installed with. Never raise it
+  # on an existing install: copy it from the laptop's
+  # /etc/nixos/configuration.nix (`grep stateVersion /etc/nixos/*.nix`).
+  stateVersion = "26.11";
 
   # PRIME offload: the Intel GPU drives the screen, the RTX 2000 Ada sleeps
   # until something asks for it (`nvidia-offload <program>`, or CUDA).

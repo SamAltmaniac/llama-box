@@ -8,10 +8,24 @@ in
 {
   imports = [
     ./hardware.nix
-    ./disko.nix
     ../../modules/desktop
     ../../modules/agents.nix
-  ];
+  ]
+  # A fresh install lays the disk out with disko; an existing install keeps
+  # its partitions, described by its own generated hardware config.
+  ++ (if settings.disk != null then [ ./disko.nix ]
+      else if builtins.pathExists ./hardware-configuration.nix then [ ./hardware-configuration.nix ]
+      else throw ''
+        hosts/laptop/hardware-configuration.nix is missing. settings.disk = null
+        keeps the laptop's current partitions, so copy them in first:
+          cp /etc/nixos/hardware-configuration.nix hosts/laptop/
+          git add hosts/laptop/hardware-configuration.nix
+        (Flakes only see files git knows about.) See docs/laptop.md.'');
+
+  assertions = [{
+    assertion = builtins.elem settings.boot.loader [ "systemd-boot" "grub" ];
+    message = "hosts/laptop/settings.nix: boot.loader must be \"systemd-boot\" or \"grub\"";
+  }];
 
   networking.hostName = settings.hostName;
   time.timeZone = settings.timeZone;
@@ -35,8 +49,16 @@ in
   };
 
   # ------------------------------------------------------------------- boot
-  boot.loader.systemd-boot.enable = true;
-  boot.loader.efi.canTouchEfiVariables = true;
+  boot.loader.systemd-boot.enable = settings.boot.loader == "systemd-boot";
+  boot.loader.grub = lib.mkIf (settings.boot.loader == "grub") {
+    enable = true;
+    efiSupport = true;
+    device = "nodev";
+  };
+  boot.loader.efi = {
+    canTouchEfiVariables = true;
+    efiSysMountPoint = settings.boot.efiMountPoint;
+  };
 
   # --------------------------------------------------------------- network
   # Wi-Fi: `nmtui` in a terminal.
@@ -132,5 +154,5 @@ in
     powertop
   ];
 
-  system.stateVersion = "26.11";
+  system.stateVersion = settings.stateVersion;
 }
