@@ -46,6 +46,8 @@
     #   file     the GGUF to load (first part, for split files)
     #   context  context size for this model
     #   args     extra llama-server flags for this model only
+    #   draft    optional: a speculative-decoding draft GGUF in the same folder
+    #   mmproj   optional: a vision projector GGUF in the same folder (images)
     models = {
       # Qwen4-35B-A3B: 35B total / 3B active MoE, + 20B n-gram embedding + 2B MTP.
       # UD-Q5_K_XL = 43.2 GB in two parts. The n-gram table (per_layer_token_embd)
@@ -102,6 +104,37 @@
         file = "Muse-Glimmer-30B-UD-Q5_K_XL.gguf";
         context = 32768;
         args = [ ];
+      };
+
+      # Muse Glimmer 1.5 (Meta, 2026-12-18, Apache 2.0): the same dense 30B
+      # with much better coding/agent training; text + image input. Meta's
+      # own GGUF: its 4-bit weights are quantization-aware trained, and the
+      # Q4_K file keeps those exact codes, so this 4-bit is as good as it
+      # gets (15.7 GB). Plus the DFlash-2 drafter (1.88 GB, speculative
+      # decoding: several tokens per step, same output) and the vision
+      # projector (1.66 GB). ~19.2 GB in all, split across both cards.
+      # Context is an estimate for what fits beside it: if it runs out of
+      # VRAM at start, drop to 32768.
+      "muse-glimmer-1.5" = {
+        repo = "meta-models/Muse-Glimmer-1.5-30B-GGUF";
+        include = [
+          "Muse-Glimmer-1.5-30B-INT4-Q4_K.gguf"
+          "dflash-Muse-Glimmer-1.5-30B-INT4-Q4_K.gguf"
+          "mmproj-Muse-Glimmer-1.5-30B-INT4.gguf"
+        ];
+        file = "Muse-Glimmer-1.5-30B-INT4-Q4_K.gguf";
+        draft = "dflash-Muse-Glimmer-1.5-30B-INT4-Q4_K.gguf";   # optional: drafter
+        mmproj = "mmproj-Muse-Glimmer-1.5-30B-INT4.gguf";       # optional: images
+        context = 65536;
+        # Flags from Meta's GETTING_STARTED.md. DFlash needs a recent
+        # llama.cpp (`nix flake update llama-cpp`). Sampling = Meta's
+        # defaults; a client's own temperature (e.g. the tutor's) still wins.
+        args = [
+          "--spec-type" "draft-dflash" "--spec-draft-n-max" "15"
+          "-ngld" "999"
+          "--image-max-tokens" "4096"
+          "--temp" "1.0" "--top-p" "0.95" "--top-k" "64"
+        ];
       };
     };
 

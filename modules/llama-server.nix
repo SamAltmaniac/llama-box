@@ -31,6 +31,9 @@ let
     "--jinja"
     "--metrics" # Prometheus endpoint at /metrics (needs an API key when one is set)
   ]
+  # Optional extra files from the same download folder.
+  ++ lib.optionals (m ? draft) [ "--model-draft" "${modelDir}/${m.draft}" ]
+  ++ lib.optionals (m ? mmproj) [ "--mmproj" "${modelDir}/${m.mmproj}" ]
   ++ lib.optionals (llm.devices != null) [ "--device" (lib.concatStringsSep "," llm.devices) ]
   ++ lib.optionals (llm.tensorSplit != null) [ "--tensor-split" llm.tensorSplit ]
   ++ m.args
