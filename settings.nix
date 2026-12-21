@@ -46,6 +46,8 @@
     #   file     the GGUF to load (first part, for split files)
     #   context  context size for this model
     #   args     extra llama-server flags for this model only
+    #   draft    optional: a speculative-decoding draft GGUF in the same folder
+    #   mmproj   optional: a vision projector GGUF in the same folder (images)
     models = {
       # Qwen4-35B-A3B: 35B total / 3B active MoE, + 20B n-gram embedding + 2B MTP.
       # UD-Q5_K_XL = 43.2 GB in two parts. The n-gram table (per_layer_token_embd)
@@ -103,6 +105,37 @@
         context = 32768;
         args = [ ];
       };
+
+      # Muse Glimmer 1.5 (Meta, 2026-12-18, Apache 2.0): the same dense 30B
+      # with much better coding/agent training; text + image input. Meta's
+      # own GGUF: its 4-bit weights are quantization-aware trained, and the
+      # Q4_K file keeps those exact codes, so this 4-bit is as good as it
+      # gets (15.7 GB). Plus the DFlash-2 drafter (1.88 GB, speculative
+      # decoding: several tokens per step, same output) and the vision
+      # projector (1.66 GB). ~19.2 GB in all, split across both cards.
+      # Context is an estimate for what fits beside it: if it runs out of
+      # VRAM at start, drop to 32768.
+      "muse-glimmer-1.5" = {
+        repo = "meta-models/Muse-Glimmer-1.5-30B-GGUF";
+        include = [
+          "Muse-Glimmer-1.5-30B-INT4-Q4_K.gguf"
+          "dflash-Muse-Glimmer-1.5-30B-INT4-Q4_K.gguf"
+          "mmproj-Muse-Glimmer-1.5-30B-INT4.gguf"
+        ];
+        file = "Muse-Glimmer-1.5-30B-INT4-Q4_K.gguf";
+        draft = "dflash-Muse-Glimmer-1.5-30B-INT4-Q4_K.gguf";   # optional: drafter
+        mmproj = "mmproj-Muse-Glimmer-1.5-30B-INT4.gguf";       # optional: images
+        context = 65536;
+        # Flags from Meta's GETTING_STARTED.md. DFlash needs a recent
+        # llama.cpp (`nix flake update llama-cpp`). Sampling = Meta's
+        # defaults; a client's own temperature (e.g. the tutor's) still wins.
+        args = [
+          "--spec-type" "draft-dflash" "--spec-draft-n-max" "15"
+          "-ngld" "999"
+          "--image-max-tokens" "4096"
+          "--temp" "1.0" "--top-p" "0.95" "--top-k" "64"
+        ];
+      };
     };
 
     port = 8080;
@@ -128,9 +161,11 @@
     extraArgs = [ ];
   };
 
-  # Basalt (modules/basalt, README "Basalt"): a second engine for trying
-  # Qwen4-35B-A3B in Basalt's NVFP4 pack. It and llama-server never run at
-  # once: `sudo systemctl start basalt` stops llama-server, and
+  # Basalt (modules/basalt, README "Basalt"): a second engine with its own
+  # model packs. One Basalt server holds every model below; a request's
+  # `model` (the alias) picks one and Basalt swaps on the fly, one loaded at
+  # a time. It and llama-server never run at once:
+  # `sudo systemctl start basalt` stops llama-server, and
   # `sudo systemctl start llama-server` stops Basalt.
   basalt = {
     enable = true;
@@ -140,41 +175,113 @@
 
     # Its own port, so nothing aimed at llama-server reaches it by accident.
     port = 8081;
-    alias = "qwen4-35b-basalt"; # model id in /v1/models
 
-    # Downloaded once into <llm.modelDir>/basalt/. NVFP4 = 34.4 GB, of which
-    # ~10.7 GiB is the n-gram table, read from the SSDs as it runs.
-    pack = {
-      repo = "jesdga/Qwen4-35B-A3B-Basalt";
-      file = "Qwen4-35B-A3B-NVFP4.basalt";
-    };
+    # Packs, downloaded once each into <llm.modelDir>/basalt/ (157 GB for all
+    # five). Comment one out to skip it; delete its .basalt file to free
+    # the space. The first one is loaded when the server starts.
+    #
+    # Cards are nvidia-smi indices: "0" = 5060 Ti 16 GB on the x1 riser,
+    # "1" = 5070 12 GB on x16. In a list the first is the main card: it runs
+    # every layer and reads experts that spill to RAM, so it is the 5070.
+    # "peer": the other card holds the experts the main card has no room
+    # for and computes them in place, so only activations cross the x1 link.
+    # `settings` are Basalt's per-model keys (docs/configuration/index.md).
+    models = [
+      {
+        # Qwen4-35B-A3B, NVFP4: 34.4 GB. All experts on the two cards; the
+        # n-gram table (~10.7 GiB) is read from the array as it runs
+        # ("ple-io": "direct"; "ram" would lock it in RAM, too tight here).
+        alias = "qwen4-35b-basalt";
+        repo = "jesdga/Qwen4-35B-A3B-Basalt";
+        file = "Qwen4-35B-A3B-NVFP4.basalt";
+        settings = {
+          gpu = "1,0";
+          gpu-mode = "peer";
+          max-context = 65536;
+          kv = "int8";
+          ple-io = "direct";
+        };
+      }
+      # Uncensored Qwen4 (community "Unbound" abliterated pack, same size and
+      # layout as the official one; Apache-2.0). Uncomment to download it and
+      # serve it beside the official model. Keep it away from the tutor,
+      # which only ever talks to llama-server.
+      # {
+      #   alias = "qwen4-35b-unbound-basalt";
+      #   repo = "nokeepai/Qwen4-35B-A3B-Unbound-Basalt";
+      #   file = "Qwen4-35B-A3B-Unbound-NVFP4.basalt"; # 34.4 GB
+      #   settings = {
+      #     gpu = "1,0";
+      #     gpu-mode = "peer";
+      #     max-context = 65536;
+      #     kv = "int8";
+      #     ple-io = "direct";
+      #   };
+      # }
+      {
+        # Qwen3.8-Flash-Next 177B (6B active), Unsloth UD-IQ1_S: 70.4 GB.
+        # ~28 GB on the cards, hot experts in RAM, the rest read from the
+        # array. Larger packs: UD-IQ2_XS 79.9 GB, UD-IQ3_XXS 87.6 GB.
+        alias = "flash-next-basalt";
+        repo = "jesdga/Qwen3.8-Flash-Next-Basalt";
+        file = "Qwen3.8-FN-UD-IQ1_S.basalt";
+        settings = {
+          gpu = "1,0";
+          gpu-mode = "peer";
+          max-context = 65536;
+          kv = "int8";
+        };
+      }
+      {
+        # Inkling 2 Mini, NVFP4-MX8: 19.6 GB, fits on the two cards
+        # (Inkling takes 2 cards at most).
+        alias = "inkling-2-mini-basalt";
+        repo = "jesdga/Inkling-2-Mini-Basalt";
+        file = "Inkling-2-Mini-NVFP4-MX8.basalt";
+        settings = {
+          gpu = "1,0";
+          gpu-mode = "peer";
+          max-context = 65536;
+        };
+      }
+      {
+        # Gemma 4 26B-A4B: 18.4 GB. One card only (Gemma takes one): the
+        # 5060 Ti, with the experts that don't fit in RAM.
+        alias = "gemma-4-26b-basalt";
+        repo = "jesdga/Gemma-4-Basalt";
+        file = "Gemma-4-26B-A4B-it-NVFP4-F8.basalt";
+        settings = {
+          gpu = "0";
+          max-context = 65536;
+        };
+      }
+      {
+        # Gemma 4 12B (dense, text only): 14.4 GB, whole on the 5060 Ti.
+        alias = "gemma-4-12b-basalt";
+        repo = "jesdga/Gemma-4-Basalt";
+        file = "Gemma-4-12B-it-F8.basalt";
+        settings = {
+          gpu = "0";
+          max-context = 65536;
+        };
+      }
+    ];
 
-    # Cards by nvidia-smi index (CUDA0 = 5060 Ti on the x1 riser, CUDA1 =
-    # 5070 on x16). The first is the main card: it runs every layer and
-    # reads any experts that spill to RAM, so it is the 5070 on the fast
-    # link. "peer": the 5060 Ti holds the experts the 5070 has no room for
-    # and computes them in place, so only activations cross the x1 link.
-    # One card alone: gpu = "1"; gpuMode = null;
-    gpu = "1,0";
-    gpuMode = "peer";
-
-    maxContext = 65536;
-    kv = "int8"; # upstream's recommendation; "nvfp4" is smaller
-
-    # "direct": the n-gram table's rows are read from the array (4 KiB
-    # reads) and take no RAM. "ram": the table (~10.7 GiB) is locked in RAM
-    # at start; faster rows, but tight with 32 GB.
-    pleIo = "direct";
-
-    # Engine settings (Basalt docs/configuration/index.md). Defaults sized
-    # for this 32 GB box with the tutor running: keep 4 GiB free for the
-    # rest of the system, and a smaller page-locked checkpoint pool than
-    # the 4 GiB default (one slot runs at a time anyway).
+    # Engine settings for every model (a model without a setting skips it).
+    # Sized for this 32 GB box with the tutor running: keep 4 GiB free for
+    # the rest of the system, and a smaller page-locked checkpoint pool than
+    # the 4 GiB default (one request runs at a time anyway).
     engineSettings = {
       ram-reserve-mib = 4096;
       checkpoint-pool-mib = 1024;
     };
-    extraModelSettings = { };
+
+    # Router settings (docs/configuration/models.md). One model loaded at a
+    # time: they all want both cards. A swap ends one engine and loads the
+    # next from the array (~1-2 min for the big ones).
+    serverSettings = {
+      max-loaded-models = 1;
+    };
   };
 
   # Learning buddy for a child (modules/tutor, README "Tutor"): Open WebUI
@@ -383,6 +490,31 @@
     "goose-cli"
     "crush"
   ];
+
+  # OpenCode 2 (modules/opencode.nix, README "OpenCode"): an always-on agent
+  # server running as the user, wired to the local model, for the OpenCode
+  # iPhone/iPad app (and the `opencode` command here). Pair a phone with
+  # `opencode-pair` and scan the QR code in the app.
+  opencode = {
+    enable = true;
+
+    # Local server port, on 127.0.0.1 only (OpenCode's own default).
+    port = 49374;
+
+    # HTTPS port on https://<hostName>.<tailnet>.ts.net, your Tailscale
+    # devices only; the phone connects here. null = localhost only (pair
+    # over `ssh -L` instead). Not 443, 8443 or 10000 (Funnel's ports).
+    httpsPort = 4096;
+
+    # Folder the server starts in (null = the user's home); the app can
+    # open other projects.
+    directory = null;
+
+    # Merged into /etc/opencode/opencode.json, e.g. MCP servers or agents
+    # (https://opencode.ai/docs/config). The system file wins over
+    # ~/.config/opencode/opencode.json, so put overrides here.
+    extraConfig = { };
+  };
 
   # SATA SSDs shown as dots in the Xmobar storage widget, in this order.
   # `id` is the start of the drive's name in /dev/disk/by-id after "ata-"

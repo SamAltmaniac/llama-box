@@ -41,6 +41,7 @@ modules/maths/          "Maths Time": a maths game next to the tutor, checked by
 modules/journal/        "My Diary" next to the tutor, and the `diary` command
 modules/agents.nix      coding-agent CLIs from numtide/llm-agents.nix
 hosts/laptop/           the coding laptop (Dell Precision 5680): llama's desktop + laptop bits; see docs/laptop.md
+modules/opencode.nix    OpenCode 2 agent server on the local model, for the phone app
 hosts/kidbook/           a child's laptop (2012 Retina MacBook Pro) for the voice tutor
 modules/kid-desktop/     its XMonad + clickable dock + locked Firefox; see docs/kidbook.md
 ```
@@ -548,6 +549,7 @@ After changing anything in `modules/desktop/`, run `nixos-rebuild switch`, then:
 | `inkling-2-mini` | Inkling 2 Mini, Q8_0 (ggml-org) | looped MoE, 3.4B active | 27.8 GB | strong for its size; a few GB of experts in RAM |
 | `gemma-4-26b` | Gemma 4 26B-A4B, Q8_0 | MoE, 3.8B active | 26.9 GB | a few GB of experts in RAM |
 | `muse-glimmer-30b` | Muse Glimmer 30B, UD-Q5_K_XL | **dense** 29.6B | 21.8 GB | agent-tuned; slowest; all on the GPUs |
+| `muse-glimmer-1.5` | Muse Glimmer 1.5 30B, Meta's INT4 Q4_K (+ DFlash drafter, + vision) | **dense** 30B | 15.7 + 1.9 + 1.7 GB | Dec 2026 coding/agent update; QAT 4-bit; speculative decoding; reads images; all on the GPUs |
 
 The "in RAM" sizes depend on how much VRAM the desktop is using when llama-server starts. Experts in RAM cost some speed but little else. A dense model has no experts to move, so its layers would go to the CPU whole, which is much slower. That's why Muse Glimmer uses a quant that fits on the GPUs.
 
@@ -564,47 +566,77 @@ To add a model, copy a profile:
 - `file`: the GGUF to load. For split files, use the `-00001-of-0000N` part.
 - `context`: context size for this model.
 - `args`: extra llama-server flags for this model only.
+- `draft` (optional): a speculative-decoding draft GGUF from the same download, passed as `--model-draft`. Put its `--spec-type` in `args`.
+- `mmproj` (optional): a vision projector GGUF from the same download, passed as `--mmproj`, so the model can read images.
 
-## Basalt (second engine, Qwen4 test)
+## Basalt (second engine)
 
-[Basalt](https://github.com/jesdga95/basalt) is a Blackwell-only engine with its own NVFP4 pack of Qwen4-35B-A3B (34.4 GB), published at 100–390 tok/s on a single RTX 5060 Ti. `modules/basalt` packages its v0.8.0 Linux release and runs it as `basalt.service` on port 8081, set by `settings.basalt`. It never runs beside llama-server, because both want the GPUs: starting one stops the other.
+[Basalt](https://github.com/jesdga95/basalt) is a Blackwell-only engine with its own model packs. `modules/basalt` packages its v0.8.0 Linux release and runs it as `basalt.service` on port 8081, set up in `settings.basalt`. It never runs alongside llama-server, because both need the GPUs: starting one stops the other.
 
-The defaults: the 5070 (on x16) is the main card and the 5060 Ti a peer that holds the experts the 5070 has no room for, `int8` KV, 64K context, and the pack's n-gram table read straight from the array (`pleIo = "direct"`, 4 KiB reads while it runs) rather than locked in RAM.
+### Models and switching
+
+`settings.basalt.models` lists the packs. `basalt-fetch` downloads any that are missing into `<llm.modelDir>/basalt/`, one after another (157 GB for all five). One Basalt server holds all of them behind its router, with one model loaded at a time:
+
+| Alias | Model | Pack | Cards |
+|---|---|---|---|
+| `qwen4-35b-basalt` | Qwen4-35B-A3B, NVFP4 | 34.4 GB | 5070 + 5060 Ti peer; n-gram table read from the array |
+| `flash-next-basalt` | Qwen3.8-Flash-Next 177B, UD-IQ1_S | 70.4 GB | 5070 + 5060 Ti peer; experts that don't fit come from RAM and the array |
+| `inkling-2-mini-basalt` | Inkling 2 Mini, NVFP4-MX8 | 19.6 GB | 5070 + 5060 Ti peer |
+| `gemma-4-26b-basalt` | Gemma 4 26B-A4B | 18.4 GB | 5060 Ti alone, some experts in RAM |
+| `gemma-4-12b-basalt` | Gemma 4 12B | 14.4 GB | 5060 Ti alone |
+
+Ways to switch models (each swap takes about 1 to 2 minutes, reading the pack off the array):
+- **Per request:** set `"model": "<alias>"`. Basalt finishes the running request, swaps, then answers, and clients just wait.
+- **By hand:** the stats page at `http://llama:8081/` has a model menu in the top bar with load and unload buttons, and a test chat.
+- **Ahead of time:** `curl -X POST localhost:8081/v1/load -H "Authorization: Bearer $key" -d '{"model":"flash-next-basalt"}'`.
+
+The server lists only the packs already on disk, so it can start while the others are still downloading. Run `sudo systemctl restart basalt` to pick up new ones.
 
 ```fish
 nixos-rebuild switch --flake .#llama --sudo
-journalctl -fu basalt-fetch                     # one-off 34.4 GB download into <llm.modelDir>/basalt/
+journalctl -fu basalt-fetch                     # one line per pack: have / fetching / done
+sudo ls -l /models/basalt/.cache/huggingface/download/   # size of the pack being fetched
 basalt doctor                                   # driver, cards, cuBLAS, Python: one line per problem
-
-# What fits where, without loading anything (prints JSON, exits):
-env CUDA_DEVICE_ORDER=PCI_BUS_ID basalt --model /opt/models/basalt/Qwen4-35B-A3B-NVFP4.basalt \
-    --serve --kv int8 --max-context 65536 --gpu 1,0 --gpu-mode peer --gpu-plan
 
 sudo systemctl start basalt                     # stops llama-server
 journalctl -fu basalt                           # load progress; ready when it says "ready"
+curl -s localhost:8081/v1/models -H "Authorization: Bearer $key"
 curl -s localhost:8081/v1/chat/completions -H "Authorization: Bearer $key" \
     -H 'Content-Type: application/json' \
-    -d '{"messages":[{"role":"user","content":"Explain RAID 0 in two sentences."}],"max_tokens":400}'
-# Stats page: http://llama:8081/   Back to llama.cpp: sudo systemctl start llama-server
+    -d '{"model":"qwen4-35b-basalt","messages":[{"role":"user","content":"Explain RAID 0 in two sentences."}],"max_tokens":400}'
+# Back to llama.cpp: sudo systemctl start llama-server
 ```
 
-`$key` is the first key line of `/var/lib/llama-secrets/api-keys` (Basalt uses the same key file as llama-server).
+`$key` is the first key line of `/var/lib/llama-secrets/api-keys`. Basalt uses the same key file as llama-server.
 
-Benchmarks with Basalt's own community preset, so the numbers compare with [other people's runs](https://basaltllm.com/community/). The bench starts its own engine, so stop the server first. `CUDA_VISIBLE_DEVICES` picks the cards (main first):
+To add a pack, copy an entry in `settings.basalt.models` and rebuild. To drop one, comment it out and delete its `.basalt` file.
+
+### What fits where (dry run)
+
+`--gpu-plan` reads a pack's headers and prints, as JSON, what the start would place on each card and in RAM. It loads nothing:
+
+```fish
+env CUDA_DEVICE_ORDER=PCI_BUS_ID basalt --model /models/basalt/Qwen4-35B-A3B-NVFP4.basalt \
+    --serve --kv int8 --max-context 65536 --gpu 1,0 --gpu-mode peer --gpu-plan
+```
+
+### Benchmarks
+
+Basalt's own community preset makes the numbers comparable with [other people's runs](https://basaltllm.com/community/). The bench starts its own engine, so stop the server first. `CUDA_VISIBLE_DEVICES` picks the cards, main card first:
 
 ```fish
 sudo systemctl stop basalt llama-server
 mkdir -p ~/basalt-runs
-set pack /opt/models/basalt/Qwen4-35B-A3B-NVFP4.basalt
+set pack /models/basalt/Qwen4-35B-A3B-NVFP4.basalt
 env CUDA_DEVICE_ORDER=PCI_BUS_ID CUDA_VISIBLE_DEVICES=1,0 basalt-bench --community --model $pack --community-dir ~/basalt-runs   # 5070 + 5060 Ti peer
 env CUDA_DEVICE_ORDER=PCI_BUS_ID CUDA_VISIBLE_DEVICES=1   basalt-bench --community --model $pack --community-dir ~/basalt-runs   # 5070 alone
 env CUDA_DEVICE_ORDER=PCI_BUS_ID CUDA_VISIBLE_DEVICES=0   basalt-bench --community --model $pack --community-dir ~/basalt-runs   # 5060 Ti alone (x1)
 ```
 
-Notes:
-- Keep the pack on the SSD array (`llm.modelDir` must be the array's mount point): with `pleIo = "direct"` the n-gram rows are read from it for every token. `pleIo = "ram"` locks ~10.7 GiB of RAM instead.
-- To make Basalt the default at boot, set `basalt.autostart = true`. The tutor and other apps talk to llama-server on port 8080 and the `qwen4-35b` id, so they don't use Basalt until they are pointed at it.
-- The release is built for Ubuntu. Here its binaries are patched for NixOS, and the server runs on nixpkgs' Python with nixpkgs' package versions instead of upstream's exact pins. To update, change `version` and `hash` in `modules/basalt/package.nix`.
+### Notes
+- Keep the packs on the SSD array: `llm.modelDir` must be the array's mount point. Qwen4 reads n-gram rows from it on every token, and Flash-Next reads the experts that don't fit in RAM. Paths above assume `/models`.
+- To make Basalt the default at boot, set `basalt.autostart = true`. The tutor and other apps talk to llama-server on port 8080, so they won't use Basalt until they're pointed at it.
+- The release is built for Ubuntu. Here its binaries are patched for NixOS, and the server runs on nixpkgs' Python with nixpkgs' package versions rather than upstream's exact pins. To update Basalt, change `version` and `hash` in `modules/basalt/package.nix`.
 
 ## Model storage (optional SATA SSD array)
 
@@ -665,6 +697,41 @@ sudo nixos-rebuild switch --flake .#llama \
 ```
 
 Later switches need no flags. The input deliberately doesn't follow our nixpkgs: the cache only has builds against its own pinned nixpkgs-unstable. Update the agents with `nix flake update llm-agents`.
+
+## OpenCode (agent from your phone)
+
+`settings.opencode` runs [OpenCode 2](https://opencode.ai) as an always-on agent server on this box, using the local model, so the **OpenCode** app for iPhone/iPad (free, by Anomaly, iOS 26+) can drive it: start sessions in a repo, watch it work, read diffs and approve tool calls. The agent runs as your user, in your home folder, with your tools. Nothing goes to a cloud model unless you add one.
+
+What `modules/opencode.nix` sets up:
+
+- `opencode` (OpenCode 2; numtide's `opencode2` package under its upstream name) and `opencode-pair`.
+- The `opencode` service: `opencode serve --service` as your user on `127.0.0.1:49374`. It is your OpenCode "background service", so `opencode` in a terminal attaches to the same server and sessions as the phone. Its password is generated once and kept in `~/.config/opencode/service.json`.
+- `/etc/opencode/opencode.json` with two providers: `llama` (llama-server, `:8080`, model `settings.llm.model`) and `basalt` (`:8081`, when Basalt is enabled). The default model is whichever engine starts at boot; switch per session in the app. Only one engine runs at a time, so pick the one that is running. The API key is copied for your user to `/var/lib/opencode/llm-key` at boot.
+- Tailscale HTTPS at `https://llama.<tailnet>.ts.net:4096`, your Tailscale devices only (not Funnel).
+
+### Pairing the phone
+
+The first rebuild needs the newer agents flake (for `opencode2`):
+
+```fish
+nix flake update llm-agents
+sudo nixos-rebuild switch --flake .#llama
+```
+
+1. On the phone: Tailscale on, then install **OpenCode** from the App Store.
+2. On llama: `opencode-pair`. It prints a one-time link and a QR code (valid 5 minutes, works once).
+3. In the app, scan the QR code (or paste the link into the server address field).
+
+The phone stays signed in until the server password changes. To sign every device out: `opencode service set password (openssl rand -base64 32)` then `sudo systemctl restart opencode`.
+
+Check it: `systemctl status opencode opencode-tailscale-serve`, `opencode service status`, `tailscale serve status`.
+
+### Notes
+
+- Stop it with `sudo systemctl stop opencode`, not `opencode service stop` (systemd restarts it).
+- `opencode pair --remote` would expose the server to the internet through OpenCode's public relay. Not needed with Tailscale; don't.
+- Settings in `/etc/opencode/opencode.json` win over `~/.config/opencode/opencode.json`. Add MCP servers, agents or a cloud provider via `settings.opencode.extraConfig`.
+- `httpsPort = null` keeps it on localhost only; then pair over `ssh -L 49374:127.0.0.1:49374 llama` and plain `opencode pair`.
 
 ## Tuning (settings.nix → `llm`)
 
