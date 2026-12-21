@@ -491,6 +491,31 @@
     "crush"
   ];
 
+  # OpenCode 2 (modules/opencode.nix, README "OpenCode"): an always-on agent
+  # server running as the user, wired to the local model, for the OpenCode
+  # iPhone/iPad app (and the `opencode` command here). Pair a phone with
+  # `opencode-pair` and scan the QR code in the app.
+  opencode = {
+    enable = true;
+
+    # Local server port, on 127.0.0.1 only (OpenCode's own default).
+    port = 49374;
+
+    # HTTPS port on https://<hostName>.<tailnet>.ts.net, your Tailscale
+    # devices only; the phone connects here. null = localhost only (pair
+    # over `ssh -L` instead). Not 443, 8443 or 10000 (Funnel's ports).
+    httpsPort = 4096;
+
+    # Folder the server starts in (null = the user's home); the app can
+    # open other projects.
+    directory = null;
+
+    # Merged into /etc/opencode/opencode.json, e.g. MCP servers or agents
+    # (https://opencode.ai/docs/config). The system file wins over
+    # ~/.config/opencode/opencode.json, so put overrides here.
+    extraConfig = { };
+  };
+
   # SATA SSDs shown as dots in the Xmobar storage widget, in this order.
   # `id` is the start of the drive's name in /dev/disk/by-id after "ata-"
   # (check with: ls /dev/disk/by-id/ | grep -v part), so the order doesn't
