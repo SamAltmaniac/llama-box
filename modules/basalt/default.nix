@@ -10,6 +10,12 @@
 #   sudo systemctl start basalt          # stops llama-server
 #   sudo systemctl start llama-server    # stops basalt
 #
+# Speech (settings.basalt.speech): the chat drawer of the page gets a talk
+# button and "Read aloud" (speech.js, added to the page at build time), served
+# by basalt-speech (speech-server.py: Whisper here, Kokoro from the tutor).
+# modules/remote-access.nix publishes the page and /speech together on a
+# tailnet-only HTTPS port, since browsers only allow the microphone over HTTPS.
+#
 # basalt-fetch downloads each pack in settings.basalt.models that isn't on
 # disk yet into <llm.modelDir>/basalt/, one after another. The server only
 # lists the packs that are already there, so it can start while the rest
@@ -20,7 +26,25 @@ let
   llm = settings.llm;
   keyFile = settings.remote.apiKeyFile;
 
-  basalt = pkgs.callPackage ./package.nix { };
+  sp = b.speech or { enable = false; };
+  speechOn = b.enable && (sp.enable or false);
+  speechPort = 8882;
+  tutorOn = (settings.tutor or { enable = false; }).enable;
+
+  # With speech on, the page loads speech.js after its own scripts.
+  basalt =
+    let upstream = pkgs.callPackage ./package.nix { };
+    in if !speechOn then upstream else upstream.overrideAttrs (old: {
+      postPatch = (old.postPatch or "") + ''
+        substitute ${./speech.js} serve/web/speech.js \
+          --replace-fail '@httpsPort@' ${toString sp.httpsPort}
+        substituteInPlace serve/web/index.html --replace-fail \
+          '<script defer src="web/shell.js"></script>' \
+          '<script defer src="web/shell.js"></script><script defer src="web/speech.js"></script>'
+      '';
+    });
+
+  speechPython = pkgs.python3.withPackages (ps: [ ps.faster-whisper ]);
 
   packDir = "${llm.modelDir}/basalt";
   packPath = m: "${packDir}/${m.file}";
@@ -83,6 +107,13 @@ let
   '');
 in
 lib.mkIf b.enable {
+  assertions = [{
+    assertion = !speechOn || !(builtins.elem sp.httpsPort [ 443 8443 10000 ]);
+    message = "settings.basalt.speech.httpsPort must not be 443, 8443 or 10000: those are the ports Tailscale Funnel can make public.";
+  }];
+  warnings = lib.optional (speechOn && !tutorOn)
+    "settings.basalt.speech: \"Read aloud\" uses the tutor's Kokoro voice, which only runs with settings.tutor.enable; the talk button works without it.";
+
   environment.systemPackages = [ basalt ];
 
   systemd.tmpfiles.rules = [ "d ${packDir} 0755 root root -" ];
@@ -133,6 +164,42 @@ lib.mkIf b.enable {
       Restart = "on-failure";
       RestartSec = 15;
       TimeoutStartSec = "10min";
+    };
+  };
+
+  # Whisper in, Kokoro out, for the page's chat drawer. Runs whether or not
+  # Basalt does (it is all CPU), so the page works the moment Basalt is up.
+  systemd.services.basalt-speech = lib.mkIf speechOn {
+    description = "Speech for Basalt's chat (Whisper ${sp.whisperModel}, Kokoro)";
+    wantedBy = [ "multi-user.target" ];
+    wants = [ "network-online.target" ] ++ lib.optional tutorOn "kokoro-tts.service";
+    after = [ "network-online.target" ]
+      ++ lib.optional (keyFile != null) "llama-api-key-init.service";
+    requires = lib.optional (keyFile != null) "llama-api-key-init.service";
+    environment = {
+      SPEECH_HOST = "127.0.0.1";
+      SPEECH_PORT = toString speechPort;
+      KOKORO_URL = "http://127.0.0.1:8880"; # modules/tutor
+      SPEECH_VOICE = sp.voice;
+      SPEECH_SPEED = toString sp.speed;
+      WHISPER_MODEL = sp.whisperModel;
+      WHISPER_THREADS = "4";
+      HF_HOME = "/var/lib/basalt-speech/hf"; # the Whisper model, fetched on first use
+      HOME = "/var/lib/basalt-speech";
+    };
+    serviceConfig = {
+      ExecStart = "${speechPython}/bin/python ${./speech-server.py}";
+      LoadCredential = lib.optional (keyFile != null) "api-keys:${keyFile}";
+      DynamicUser = true;
+      StateDirectory = "basalt-speech";
+      WorkingDirectory = "/var/lib/basalt-speech";
+      Restart = "on-failure";
+      RestartSec = 15;
+      CPUWeight = 50; # Basalt's RAM experts come first
+      Nice = 5;
+      PrivateTmp = true;
+      ProtectHome = true;
+      NoNewPrivileges = true;
     };
   };
 }

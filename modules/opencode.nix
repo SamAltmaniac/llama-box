@@ -66,7 +66,7 @@ let
     # app or TUI. Only one engine runs at a time (see README "Basalt").
     model =
       if basaltOn && (basalt.autostart or false)
-      then "basalt/${basalt.alias}"
+      then "basalt/${(lib.head basalt.models).alias}" # the pack Basalt loads first
       else "llama/${llm.model}";
     providers = {
       llama = provider "llama-server (this box)" llm.port {
@@ -76,12 +76,15 @@ let
         };
       };
     } // lib.optionalAttrs basaltOn {
-      basalt = provider "Basalt (this box)" basalt.port {
-        ${basalt.alias} = {
-          name = "${basalt.alias} (Basalt)";
-          limit = limits basalt.maxContext;
+      # Every pack in settings.basalt.models; asking for one makes Basalt
+      # swap to it (one loaded at a time).
+      basalt = provider "Basalt (this box)" basalt.port (lib.listToAttrs (map (bm: {
+        name = bm.alias;
+        value = {
+          name = "${bm.alias} (Basalt)";
+          limit = limits (bm.settings.max-context or 65536);
         };
-      };
+      }) basalt.models));
     };
   } // (oc.extraConfig or { });
 

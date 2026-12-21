@@ -610,6 +610,23 @@ curl -s localhost:8081/v1/chat/completions -H "Authorization: Bearer $key" \
 
 To add a pack, copy an entry in `settings.basalt.models` and rebuild. To drop one, comment it out and delete its `.basalt` file.
 
+### Speech
+
+The chat drawer on Basalt's page (**Chat** in its top bar) can listen and talk, set in `settings.basalt.speech`:
+
+- **Microphone button** beside Send: tap to talk, tap again to stop. Whisper (`whisperModel`, on the CPU) writes it down. With an empty box it is sent at once; with text already typed it is added on for you to finish.
+- **Read aloud** beside Thinking and Salty: answers are spoken as they stream, a sentence or two at a time, in the Kokoro voice the tutor uses (`voice`, `speed`). The thinking and code blocks are not read out. Each answer gets a **Read aloud** button to play it again; tapping it (or Escape) stops.
+
+Browsers only allow the microphone over HTTPS, so use the tailnet address for speech: `https://llama.<tailnet>.ts.net:8444/` (`speech.httpsPort`, your Tailscale devices only). `http://llama:8081/` keeps working, with the two speech controls greyed out. The page asks for the API key the first time, as before; speech uses the same key.
+
+Speech runs as `basalt-speech` (127.0.0.1:8882, published under `/speech` on the same HTTPS address). It runs whether or not Basalt does, and Read aloud needs `settings.tutor` on, since Kokoro lives there. The first recording downloads the Whisper model (~500 MB for small.en), so it takes a little longer.
+
+```fish
+systemctl status basalt-speech kokoro-tts
+journalctl -fu basalt-speech        # "heard N bytes in X s" per recording
+tailscale serve status              # :8444 -> 8081, /speech -> 8882
+```
+
 ### What fits where (dry run)
 
 `--gpu-plan` reads a pack's headers and prints, as JSON, what the start would place on each card and in RAM. It loads nothing:
