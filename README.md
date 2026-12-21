@@ -547,6 +547,7 @@ After changing anything in `modules/desktop/`, run `nixos-rebuild switch`, then:
 | `inkling-2-mini` | Inkling 2 Mini, Q8_0 (ggml-org) | looped MoE, 3.4B active | 27.8 GB | strong for its size; a few GB of experts in RAM |
 | `gemma-4-26b` | Gemma 4 26B-A4B, Q8_0 | MoE, 3.8B active | 26.9 GB | a few GB of experts in RAM |
 | `muse-glimmer-30b` | Muse Glimmer 30B, UD-Q5_K_XL | **dense** 29.6B | 21.8 GB | agent-tuned; slowest; all on the GPUs |
+| `muse-glimmer-1.5` | Muse Glimmer 1.5 30B, Meta's INT4 Q4_K (+ DFlash drafter, + vision) | **dense** 30B | 15.7 + 1.9 + 1.7 GB | Dec 2026 coding/agent update; QAT 4-bit; speculative decoding; reads images; all on the GPUs |
 
 The "in RAM" sizes depend on how much VRAM the desktop is using when llama-server starts. Experts in RAM cost some speed but little else. A dense model has no experts to move, so its layers would go to the CPU whole, which is much slower. That's why Muse Glimmer uses a quant that fits on the GPUs.
 
@@ -563,6 +564,8 @@ To add a model, copy a profile:
 - `file`: the GGUF to load. For split files, use the `-00001-of-0000N` part.
 - `context`: context size for this model.
 - `args`: extra llama-server flags for this model only.
+- `draft` (optional): a speculative-decoding draft GGUF from the same download, passed as `--model-draft`. Put its `--spec-type` in `args`.
+- `mmproj` (optional): a vision projector GGUF from the same download, passed as `--mmproj`, so the model can read images.
 
 ## Basalt (second engine, Qwen4 test)
 
