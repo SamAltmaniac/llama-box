@@ -611,6 +611,14 @@ curl -s localhost:8081/v1/chat/completions -H "Authorization: Bearer $key" \
 
 To add a pack, copy an entry in `settings.basalt.models` and rebuild. To drop one, comment it out and delete its `.basalt` file.
 
+### Chatting with Basalt by voice (Open WebUI)
+
+The tutor's Open WebUI (`https://llama.<tailnet>.ts.net:4443/`) also lists Basalt's models when Basalt is running. Sign in with the **admin** account and pick one in the model menu. It has the tutor's speech built in: the microphone button (Whisper), the speaker under each answer, and call mode for hands-free talking. Choose your own voice under Settings → Audio.
+
+- Only admin accounts see Basalt's models. They have no entry in Open WebUI's database, and Open WebUI shows unregistered models to admins only, so a child's account still gets only the Learning Buddy. Don't add Basalt models in Admin → Models unless you mean to share them.
+- Only one engine runs at a time. While Basalt runs, llama-server is stopped, so the Learning Buddy can't answer, and the reverse. `sudo systemctl start llama-server` gives the tutor back.
+- Picking a Basalt model that isn't loaded makes Basalt swap to it (1 to 2 minutes for the first answer).
+
 ### What fits where (dry run)
 
 `--gpu-plan` reads a pack's headers and prints, as JSON, what the start would place on each card and in RAM. It loads nothing:

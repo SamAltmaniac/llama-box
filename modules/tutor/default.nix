@@ -15,6 +15,15 @@
 let
   t = settings.tutor;
   llm = settings.llm;
+  basalt = settings.basalt or { enable = false; };
+
+  # Model sources: llama-server, plus Basalt when it is on. Basalt's models
+  # have no entry in Open WebUI's database, and Open WebUI shows such models
+  # to admin accounts only, so a child's account still only gets the tutor.
+  # Only one engine runs at a time; the other source's models are simply
+  # missing from the list until it is started.
+  apiBases = [ "http://127.0.0.1:${toString llm.port}/v1" ]
+    ++ lib.optional basalt.enable "http://127.0.0.1:${toString basalt.port}/v1";
   keyFile = settings.remote.apiKeyFile;
 
   webuiPort = 8090;
@@ -64,6 +73,9 @@ let
     ''}
     {
       echo "WEBUI_SECRET_KEY=$(cat ${secretsDir}/webui-secret-key)"
+      # One key per entry of OPENAI_API_BASE_URLS (Basalt uses the same key file).
+      echo "OPENAI_API_KEYS=${lib.concatMapStringsSep ";" (_: "$key") apiBases}"
+      # Read by the diary, Story Time and Maths Time, which talk to llama-server.
       echo "OPENAI_API_KEY=$key"
     } > ${envFile}.tmp
     mv ${envFile}.tmp ${envFile}
@@ -100,9 +112,13 @@ lib.mkIf t.enable {
       ENABLE_MESSAGE_RATING = "False";
       ENABLE_EVALUATION_ARENA_MODELS = "False";
 
-      # llama-server is the only model source (key comes from the env file).
+      # llama-server, and Basalt if enabled (keys come from the env file).
+      # Basalt's models are admin-only; see apiBases above.
       ENABLE_OLLAMA_API = "False";
-      OPENAI_API_BASE_URL = "http://127.0.0.1:${toString llm.port}/v1";
+      OPENAI_API_BASE_URLS = lib.concatStringsSep ";" apiBases;
+      # Open WebUI uses the list above; the diary, Story Time and Maths Time
+      # read this one, so they stay on llama-server.
+      OPENAI_API_BASE_URL = lib.head apiBases;
       DEFAULT_MODELS = preset.id;
 
       # Background tasks run on the base model without the tutor's rules, so
