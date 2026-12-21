@@ -32,7 +32,7 @@ flake.nix               inputs: nixpkgs 26.11, disko, llama.cpp, llm-agents
 settings.nix            ← everything machine-specific; edit this
 hosts/llama/            boot, NVIDIA driver, GPU power caps, network, users
 modules/llama-server.nix  model download + llama-server unit
-modules/desktop/        XMonad, Xmobar, Rofi, Ghostty, Firefox (LaserWave, Iosevka)
+modules/desktop/        XMonad, Xmobar, Rofi, Ghostty, Firefox, Brave, Thunar, VLC (LaserWave, Iosevka); shared by llama and laptop
 modules/remote-access.nix  Tailscale + Funnel/serve for llama-server and Grafana
 modules/monitoring/     Prometheus, GPU/node exporters, Grafana + dashboard
 modules/model-storage.nix  optional RAID 0 SATA SSD array for /opt/models
@@ -40,6 +40,7 @@ modules/tutor/          Open WebUI "Learning Buddy" for a child, with local spee
 modules/maths/          "Maths Time": a maths game next to the tutor, checked by code
 modules/journal/        "My Diary" next to the tutor, and the `diary` command
 modules/agents.nix      coding-agent CLIs from numtide/llm-agents.nix
+hosts/laptop/           the coding laptop (Dell Precision 5680): llama's desktop + laptop bits; see docs/laptop.md
 modules/opencode.nix    OpenCode 2 agent server on the local model, for the phone app
 hosts/kidbook/           a child's laptop (2012 Retina MacBook Pro) for the voice tutor
 modules/kid-desktop/     its XMonad + clickable dock + locked Firefox; see docs/kidbook.md

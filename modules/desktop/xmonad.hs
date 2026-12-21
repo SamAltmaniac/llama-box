@@ -1,4 +1,4 @@
--- XMonad config for llama-box: LaserWave colours, Ghostty, Rofi, Xmobar.
+-- XMonad config for llama and the laptop: LaserWave colours, Ghostty, Rofi, Xmobar.
 -- NixOS compiles this (services.xserver.windowManager.xmonad.config), so
 -- there is no ~/.xmonad. Edit it in the repo, run `nixos-rebuild switch`,
 -- then press Super+q to restart into the new binary.
@@ -68,8 +68,23 @@ myKeys =
   , ("M-S-p", spawn "rofi -show run")
   , ("M-<Tab>", spawn "rofi -show window")
   , ("M-f", spawn "firefox")
+  , ("M-S-f", spawn "brave")
+  , ("M-o", spawn "thunar")
+  , ("M-S-<Escape>", spawn "power-menu")
   , -- NixOS builds the config; restart into whatever xmonad is now in PATH.
     ("M-q", restart "xmonad" True)
+  , -- Lock the screen (the laptop's xss-lock runs the locker; it also
+    -- locks on suspend and lid close).
+    ("M-C-l", spawn "loginctl lock-session")
+  , -- Laptop keys. Harmless where the tools or keys are missing.
+    ("<XF86AudioRaiseVolume>", spawn "wpctl set-mute @DEFAULT_AUDIO_SINK@ 0; wpctl set-volume -l 1.0 @DEFAULT_AUDIO_SINK@ 5%+")
+  , ("<XF86AudioLowerVolume>", spawn "wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%-")
+  , ("<XF86AudioMute>", spawn "wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle")
+  , ("<XF86AudioMicMute>", spawn "wpctl set-mute @DEFAULT_AUDIO_SOURCE@ toggle")
+  , ("<XF86MonBrightnessUp>", spawn "brightnessctl -q -c backlight set 5%+")
+  , ("<XF86MonBrightnessDown>", spawn "brightnessctl -q -c backlight -n 1% set 5%-")
+  , -- Monitors: re-detect after plugging or unplugging a screen.
+    ("M-S-m", spawn "autorandr --change --force")
   ]
 
 myLayout = smartBorders (tiled ||| wide ||| Full)
