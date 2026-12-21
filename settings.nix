@@ -161,9 +161,11 @@
     extraArgs = [ ];
   };
 
-  # Basalt (modules/basalt, README "Basalt"): a second engine for trying
-  # Qwen4-35B-A3B in Basalt's NVFP4 pack. It and llama-server never run at
-  # once: `sudo systemctl start basalt` stops llama-server, and
+  # Basalt (modules/basalt, README "Basalt"): a second engine with its own
+  # model packs. One Basalt server holds every model below; a request's
+  # `model` (the alias) picks one and Basalt swaps on the fly, one loaded at
+  # a time. It and llama-server never run at once:
+  # `sudo systemctl start basalt` stops llama-server, and
   # `sudo systemctl start llama-server` stops Basalt.
   basalt = {
     enable = true;
@@ -173,41 +175,113 @@
 
     # Its own port, so nothing aimed at llama-server reaches it by accident.
     port = 8081;
-    alias = "qwen4-35b-basalt"; # model id in /v1/models
 
-    # Downloaded once into <llm.modelDir>/basalt/. NVFP4 = 34.4 GB, of which
-    # ~10.7 GiB is the n-gram table, read from the SSDs as it runs.
-    pack = {
-      repo = "jesdga/Qwen4-35B-A3B-Basalt";
-      file = "Qwen4-35B-A3B-NVFP4.basalt";
-    };
+    # Packs, downloaded once each into <llm.modelDir>/basalt/ (157 GB for all
+    # five). Comment one out to skip it; delete its .basalt file to free
+    # the space. The first one is loaded when the server starts.
+    #
+    # Cards are nvidia-smi indices: "0" = 5060 Ti 16 GB on the x1 riser,
+    # "1" = 5070 12 GB on x16. In a list the first is the main card: it runs
+    # every layer and reads experts that spill to RAM, so it is the 5070.
+    # "peer": the other card holds the experts the main card has no room
+    # for and computes them in place, so only activations cross the x1 link.
+    # `settings` are Basalt's per-model keys (docs/configuration/index.md).
+    models = [
+      {
+        # Qwen4-35B-A3B, NVFP4: 34.4 GB. All experts on the two cards; the
+        # n-gram table (~10.7 GiB) is read from the array as it runs
+        # ("ple-io": "direct"; "ram" would lock it in RAM, too tight here).
+        alias = "qwen4-35b-basalt";
+        repo = "jesdga/Qwen4-35B-A3B-Basalt";
+        file = "Qwen4-35B-A3B-NVFP4.basalt";
+        settings = {
+          gpu = "1,0";
+          gpu-mode = "peer";
+          max-context = 65536;
+          kv = "int8";
+          ple-io = "direct";
+        };
+      }
+      # Uncensored Qwen4 (community "Unbound" abliterated pack, same size and
+      # layout as the official one; Apache-2.0). Uncomment to download it and
+      # serve it beside the official model. Keep it away from the tutor,
+      # which only ever talks to llama-server.
+      # {
+      #   alias = "qwen4-35b-unbound-basalt";
+      #   repo = "nokeepai/Qwen4-35B-A3B-Unbound-Basalt";
+      #   file = "Qwen4-35B-A3B-Unbound-NVFP4.basalt"; # 34.4 GB
+      #   settings = {
+      #     gpu = "1,0";
+      #     gpu-mode = "peer";
+      #     max-context = 65536;
+      #     kv = "int8";
+      #     ple-io = "direct";
+      #   };
+      # }
+      {
+        # Qwen3.8-Flash-Next 177B (6B active), Unsloth UD-IQ1_S: 70.4 GB.
+        # ~28 GB on the cards, hot experts in RAM, the rest read from the
+        # array. Larger packs: UD-IQ2_XS 79.9 GB, UD-IQ3_XXS 87.6 GB.
+        alias = "flash-next-basalt";
+        repo = "jesdga/Qwen3.8-Flash-Next-Basalt";
+        file = "Qwen3.8-FN-UD-IQ1_S.basalt";
+        settings = {
+          gpu = "1,0";
+          gpu-mode = "peer";
+          max-context = 65536;
+          kv = "int8";
+        };
+      }
+      {
+        # Inkling 2 Mini, NVFP4-MX8: 19.6 GB, fits on the two cards
+        # (Inkling takes 2 cards at most).
+        alias = "inkling-2-mini-basalt";
+        repo = "jesdga/Inkling-2-Mini-Basalt";
+        file = "Inkling-2-Mini-NVFP4-MX8.basalt";
+        settings = {
+          gpu = "1,0";
+          gpu-mode = "peer";
+          max-context = 65536;
+        };
+      }
+      {
+        # Gemma 4 26B-A4B: 18.4 GB. One card only (Gemma takes one): the
+        # 5060 Ti, with the experts that don't fit in RAM.
+        alias = "gemma-4-26b-basalt";
+        repo = "jesdga/Gemma-4-Basalt";
+        file = "Gemma-4-26B-A4B-it-NVFP4-F8.basalt";
+        settings = {
+          gpu = "0";
+          max-context = 65536;
+        };
+      }
+      {
+        # Gemma 4 12B (dense, text only): 14.4 GB, whole on the 5060 Ti.
+        alias = "gemma-4-12b-basalt";
+        repo = "jesdga/Gemma-4-Basalt";
+        file = "Gemma-4-12B-it-F8.basalt";
+        settings = {
+          gpu = "0";
+          max-context = 65536;
+        };
+      }
+    ];
 
-    # Cards by nvidia-smi index (CUDA0 = 5060 Ti on the x1 riser, CUDA1 =
-    # 5070 on x16). The first is the main card: it runs every layer and
-    # reads any experts that spill to RAM, so it is the 5070 on the fast
-    # link. "peer": the 5060 Ti holds the experts the 5070 has no room for
-    # and computes them in place, so only activations cross the x1 link.
-    # One card alone: gpu = "1"; gpuMode = null;
-    gpu = "1,0";
-    gpuMode = "peer";
-
-    maxContext = 65536;
-    kv = "int8"; # upstream's recommendation; "nvfp4" is smaller
-
-    # "direct": the n-gram table's rows are read from the array (4 KiB
-    # reads) and take no RAM. "ram": the table (~10.7 GiB) is locked in RAM
-    # at start; faster rows, but tight with 32 GB.
-    pleIo = "direct";
-
-    # Engine settings (Basalt docs/configuration/index.md). Defaults sized
-    # for this 32 GB box with the tutor running: keep 4 GiB free for the
-    # rest of the system, and a smaller page-locked checkpoint pool than
-    # the 4 GiB default (one slot runs at a time anyway).
+    # Engine settings for every model (a model without a setting skips it).
+    # Sized for this 32 GB box with the tutor running: keep 4 GiB free for
+    # the rest of the system, and a smaller page-locked checkpoint pool than
+    # the 4 GiB default (one request runs at a time anyway).
     engineSettings = {
       ram-reserve-mib = 4096;
       checkpoint-pool-mib = 1024;
     };
-    extraModelSettings = { };
+
+    # Router settings (docs/configuration/models.md). One model loaded at a
+    # time: they all want both cards. A swap ends one engine and loads the
+    # next from the array (~1-2 min for the big ones).
+    serverSettings = {
+      max-loaded-models = 1;
+    };
   };
 
   # Learning buddy for a child (modules/tutor, README "Tutor"): Open WebUI
