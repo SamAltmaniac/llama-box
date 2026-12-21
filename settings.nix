@@ -282,28 +282,6 @@
     serverSettings = {
       max-loaded-models = 1;
     };
-
-    # Speech in the chat drawer of Basalt's page (README "Basalt", "Speech"):
-    # a talk button (Whisper on the CPU) and "Read aloud" (the tutor's Kokoro
-    # voice, so settings.tutor must be on for it). Browsers only allow the
-    # microphone over HTTPS, so the page is also published, Tailscale devices
-    # only, at https://<hostName>.<tailnet>.ts.net:<httpsPort>/. Use that
-    # address for speech; http://llama:8081/ keeps working without it.
-    speech = {
-      enable = true;
-
-      # Not 443, 8443 or 10000: those are the ports Funnel can make public.
-      httpsPort = 8444;
-
-      # Kokoro voice for answers (list under settings.tutor.voice).
-      # af_heart: US female, the most natural; bm_george: UK male.
-      voice = "af_heart";
-      speed = 1.1;
-
-      # "small.en" understands most speech; "base.en" is quicker,
-      # "medium.en" more accurate but slow on this CPU.
-      whisperModel = "small.en";
-    };
   };
 
   # Learning buddy for a child (modules/tutor, README "Tutor"): Open WebUI

@@ -4,12 +4,9 @@
 #   Tutor (Open WebUI)            https://<host>.<tailnet>.ts.net:<tutor.httpsPort>
 #   Story Time pictures           the same, under /stories/ (modules/stories)
 #   Clock & Calendar              the same, under /clock/ (modules/clock-calendar)
-#   Basalt page with speech       https://<host>.<tailnet>.ts.net:<basalt.speech.httpsPort>
-#                                 (its speech service under /speech/; modules/basalt)
 # llama-server and Grafana are each "funnel" (public internet), "tailnet"
 # (your Tailscale devices only) or null, via settings.remote.expose /
-# settings.remote.dashboard. The tutor and Basalt's speech page are always
-# tailnet-only.
+# settings.remote.dashboard. The tutor is always tailnet-only.
 #
 # One-time manual step after the first switch:  sudo tailscale up
 # (prints a login URL). For Funnel, also allow it for this node in the
@@ -29,10 +26,8 @@ let
   tutor = settings.tutor or { enable = false; };
   stories = settings.stories or { enable = false; };
   clock = settings.clockCalendar or { enable = false; };
-  basalt = settings.basalt or { enable = false; };
-  basaltSpeech = basalt.enable && ((basalt.speech or { }).enable or false);
 
-  anything = r.expose != null || r.dashboard != null || tutor.enable || basaltSpeech;
+  anything = r.expose != null || r.dashboard != null || tutor.enable;
 
   exposeScript = pkgs.writeShellScript "llama-tailscale-expose" ''
     set -u
@@ -67,14 +62,6 @@ let
       echo "Publishing Clock & Calendar at :${toString tutor.httpsPort}/clock (tailnet)"
       timeout 60 ${ts} serve --bg --yes --https=${toString tutor.httpsPort} \
         --set-path /clock http://127.0.0.1:${toString config.services.clock-calendar.port} </dev/null || rc=1
-    ''}
-    ${lib.optionalString basaltSpeech ''
-      # Basalt's page over HTTPS (the microphone needs it), with its speech
-      # service under /speech on the same address (modules/basalt).
-      ${publish "tailnet" basalt.speech.httpsPort (toString basalt.port)}
-      echo "Publishing Basalt speech at :${toString basalt.speech.httpsPort}/speech (tailnet)"
-      timeout 60 ${ts} serve --bg --yes --https=${toString basalt.speech.httpsPort} \
-        --set-path /speech http://127.0.0.1:${config.systemd.services.basalt-speech.environment.SPEECH_PORT} </dev/null || rc=1
     ''}
 
     ${ts} serve status
