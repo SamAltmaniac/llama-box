@@ -571,17 +571,18 @@ To add a model, copy a profile:
 
 ## Basalt (second engine)
 
-[Basalt](https://github.com/jesdga95/basalt) is a Blackwell-only engine with its own model packs. `modules/basalt` packages its v0.8.0 Linux release and runs it as `basalt.service` on port 8081, set up in `settings.basalt`. It never runs alongside llama-server, because both need the GPUs: starting one stops the other.
+[Basalt](https://github.com/jesdga95/basalt) is a Blackwell-only engine with its own model packs. `modules/basalt` packages its v0.10.0 Linux release and runs it as `basalt.service` on port 8081, set up in `settings.basalt`. It never runs alongside llama-server, because both need the GPUs: starting one stops the other.
 
 ### Models and switching
 
-`settings.basalt.models` lists the packs. `basalt-fetch` downloads any that are missing into `<llm.modelDir>/basalt/`, one after another (157 GB for all five). One Basalt server holds all of them behind its router, with one model loaded at a time:
+`settings.basalt.models` lists the packs. `basalt-fetch` downloads any that are missing into `<llm.modelDir>/basalt/`, one after another (216 GB for all six). One Basalt server holds all of them behind its router, with one model loaded at a time:
 
 | Alias | Model | Pack | Cards |
 |---|---|---|---|
 | `qwen4-35b-basalt` | Qwen4-35B-A3B, NVFP4 | 34.4 GB | 5070 + 5060 Ti peer; n-gram table read from the array |
 | `flash-next-basalt` | Qwen3.8-Flash-Next 177B, UD-IQ1_S | 70.4 GB | 5070 + 5060 Ti peer; experts that don't fit come from RAM and the array |
 | `inkling-2-mini-basalt` | Inkling 2 Mini, NVFP4-MX8 | 19.6 GB | 5070 + 5060 Ti peer |
+| `mistral-5-nano-basalt` | Mistral 5 Nano Preview 95B, MXFP4 | 59.2 GB | 5070 + 5060 Ti peer; the rest in RAM, the coldest experts from the array ([details](#mistral-5-nano-will-it-fit)) |
 | `gemma-4-26b-basalt` | Gemma 4 26B-A4B | 18.4 GB | 5060 Ti alone, some experts in RAM |
 | `gemma-4-12b-basalt` | Gemma 4 12B | 14.4 GB | 5060 Ti alone |
 
@@ -628,17 +629,43 @@ env CUDA_DEVICE_ORDER=PCI_BUS_ID basalt --model /models/basalt/Qwen4-35B-A3B-NVF
     --serve --kv int8 --max-context 65536 --gpu 1,0 --gpu-mode peer --gpu-plan
 ```
 
+### Mistral 5 Nano: will it fit?
+
+Its experts take about 46 GiB. The two cards and 32 GB of RAM can't hold all of them, so Basalt keeps the most used ones there and reads the rest from the array while it answers. That works, but every such read slows the answer. See how much is left over before drawing conclusions from the speed:
+
+```fish
+sudo systemctl stop basalt llama-server
+set pack /models/basalt/Mistral-5-Nano-Preview-MXFP4.basalt
+
+# 1. Dry run: what goes on each card and in RAM (loads nothing)
+env CUDA_DEVICE_ORDER=PCI_BUS_ID basalt --model $pack --serve --kv int8 --max-context 65536 \
+    --gpu 1,0 --gpu-mode peer --ram-reserve-mib 2048 --gpu-plan
+
+# 2. Decode (chat, structured output, prose) and a 16K prompt
+mkdir -p ~/basalt-runs/mistral
+env CUDA_DEVICE_ORDER=PCI_BUS_ID basalt-bench --model $pack --kv int8 --seed 1 --max-context 65536 \
+    --gpu 1,0 --gpu-mode peer --ram-reserve-mib 2048 --logs ~/basalt-runs/mistral
+
+# 3. How much runs from the array: "N experts on SSD (X GiB)"
+grep -rh "on SSD" ~/basalt-runs/mistral
+```
+
+- `basalt-bench --community` refuses this model here: it writes no row while any expert is read from the SSD. Hence the plain bench above.
+- Every GiB of RAM freed keeps about 11 more of each layer's 512 experts off the array. For a best case, run the bench from a console with the desktop and the tutor (`sudo systemctl stop open-webui`) stopped.
+- More cards help mainly by taking experts off the array and out of RAM. Peer mode takes up to six cards.
+- For scale, a [community run](https://basaltllm.com/community/) with two 5060 Ti 16 GB cards on PCIe 5.0 x8 and 64 GB of RAM, so nothing on the SSD, decoded 157 tok/s.
+
 ### Benchmarks
 
-Basalt's own community preset makes the numbers comparable with [other people's runs](https://basaltllm.com/community/). The bench starts its own engine, so stop the server first. `CUDA_VISIBLE_DEVICES` picks the cards, main card first:
+Basalt's own community preset makes the numbers comparable with [other people's runs](https://basaltllm.com/community/). The bench starts its own engine, so stop the server first. `CUDA_VISIBLE_DEVICES` picks the cards, main card first. `--submitter` is only a label in the result file; nothing is uploaded:
 
 ```fish
 sudo systemctl stop basalt llama-server
 mkdir -p ~/basalt-runs
 set pack /models/basalt/Qwen4-35B-A3B-NVFP4.basalt
-env CUDA_DEVICE_ORDER=PCI_BUS_ID CUDA_VISIBLE_DEVICES=1,0 basalt-bench --community --model $pack --community-dir ~/basalt-runs   # 5070 + 5060 Ti peer
-env CUDA_DEVICE_ORDER=PCI_BUS_ID CUDA_VISIBLE_DEVICES=1   basalt-bench --community --model $pack --community-dir ~/basalt-runs   # 5070 alone
-env CUDA_DEVICE_ORDER=PCI_BUS_ID CUDA_VISIBLE_DEVICES=0   basalt-bench --community --model $pack --community-dir ~/basalt-runs   # 5060 Ti alone (x1)
+env CUDA_DEVICE_ORDER=PCI_BUS_ID CUDA_VISIBLE_DEVICES=1,0 basalt-bench --community --submitter llama --model $pack --community-dir ~/basalt-runs   # 5070 + 5060 Ti peer
+env CUDA_DEVICE_ORDER=PCI_BUS_ID CUDA_VISIBLE_DEVICES=1   basalt-bench --community --submitter llama --model $pack --community-dir ~/basalt-runs   # 5070 alone
+env CUDA_DEVICE_ORDER=PCI_BUS_ID CUDA_VISIBLE_DEVICES=0   basalt-bench --community --submitter llama --model $pack --community-dir ~/basalt-runs   # 5060 Ti alone (x1)
 ```
 
 ### Notes

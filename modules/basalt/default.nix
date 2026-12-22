@@ -97,13 +97,13 @@ lib.mkIf b.enable {
     unitConfig.RequiresMountsFor = llm.modelDir;
     # Re-run on every rebuild that changes the list of packs (hf resumes a
     # partial download). "simple", not "oneshot", so a rebuild doesn't sit
-    # waiting for 150 GB to arrive.
+    # waiting for 200 GB to arrive.
     restartTriggers = [ fullConfig ];
     serviceConfig = {
       Type = "simple";
       RemainAfterExit = true;
       ExecStart = fetch;
-      TimeoutStartSec = "infinity"; # 150+ GB on a home connection
+      TimeoutStartSec = "infinity"; # 200+ GB on a home connection
     };
   };
 
