@@ -176,8 +176,8 @@
     # Its own port, so nothing aimed at llama-server reaches it by accident.
     port = 8081;
 
-    # Packs, downloaded once each into <llm.modelDir>/basalt/ (157 GB for all
-    # five). Comment one out to skip it; delete its .basalt file to free
+    # Packs, downloaded once each into <llm.modelDir>/basalt/ (216 GB for all
+    # six). Comment one out to skip it; delete its .basalt file to free
     # the space. The first one is loaded when the server starts.
     #
     # Cards are nvidia-smi indices: "0" = 5060 Ti 16 GB on the x1 riser,
@@ -242,6 +242,25 @@
           gpu = "1,0";
           gpu-mode = "peer";
           max-context = 65536;
+        };
+      }
+      {
+        # Mistral 5 Nano Preview 95B (7B active), MXFP4: 59.2 GB, more than
+        # the cards and RAM hold together here, so the coldest experts are
+        # read from the array as it runs (README "Mistral 5 Nano: will it
+        # fit?"). Hence 2 GiB kept free in RAM (Basalt's default) instead of
+        # the 4 GiB below: each GiB holds ~11 more of a layer's 512 experts.
+        # Text only: `vision = "dynamic"` adds image input, for 3.1 GiB of RAM.
+        # License: Mistral 5 Ecosystem Open-Weight (fine for personal use).
+        alias = "mistral-5-nano-basalt";
+        repo = "jesdga/Mistral-5-Nano-Basalt";
+        file = "Mistral-5-Nano-Preview-MXFP4.basalt";
+        settings = {
+          gpu = "1,0";
+          gpu-mode = "peer";
+          max-context = 65536;
+          kv = "int8";
+          ram-reserve-mib = 2048;
         };
       }
       {
