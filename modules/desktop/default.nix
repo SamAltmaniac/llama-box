@@ -1,6 +1,7 @@
-# The XMonad desktop shared by llama and the laptop. It lives in its own repo,
-# https://github.com/SamAltmaniac/desktop-config (flake input
-# `desktop-config`); this file only passes it this host's settings.
+# The XMonad desktop and coding-agent CLIs shared by llama and the laptop.
+# They live in their own repo, https://github.com/SamAltmaniac/desktop-config
+# (flake input `desktop-config`); this file only passes it this host's
+# settings.
 { inputs, settings, ... }:
 {
   imports = [ inputs.desktop-config.nixosModules.default ];

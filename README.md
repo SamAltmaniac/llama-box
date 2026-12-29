@@ -28,18 +28,17 @@ Qwen4's n-gram embedding table (`per_layer_token_embd`, roughly 13–18 GB at Q5
 ## Layout
 
 ```
-flake.nix               inputs: nixpkgs 26.11, disko, llama.cpp, llm-agents
+flake.nix               inputs: nixpkgs 26.11, disko, llama.cpp, desktop-config
 settings.nix            ← everything machine-specific; edit this
 hosts/llama/            boot, NVIDIA driver, GPU power caps, network, users
 modules/llama-server.nix  model download + llama-server unit
-modules/desktop/        passes settings to the desktop repo (github.com/SamAltmaniac/desktop-config); shared by llama and laptop
+modules/desktop/        passes settings to the desktop repo (github.com/SamAltmaniac/desktop-config), which also installs goose and crush; shared by llama and laptop
 modules/remote-access.nix  Tailscale + Funnel/serve for llama-server and Grafana
 modules/monitoring/     Prometheus, GPU/node exporters, Grafana + dashboard
 modules/model-storage.nix  optional RAID 0 SATA SSD array for /opt/models
 modules/tutor/          Open WebUI "Learning Buddy" for a child, with local speech
 modules/maths/          "Maths Time": a maths game next to the tutor, checked by code
 modules/journal/        "My Diary" next to the tutor, and the `diary` command
-modules/agents.nix      coding-agent CLIs from numtide/llm-agents.nix
 hosts/laptop/           the coding laptop (Dell Precision 5680): llama's desktop + laptop bits; see docs/laptop.md
 modules/opencode.nix    OpenCode 2 agent server on the local model, for the phone app
 hosts/kidbook/           a child's laptop (2012 Retina MacBook Pro) for the voice tutor
@@ -661,17 +660,11 @@ The mount uses `nofail`, so the box still boots if the array is missing. The mod
 
 ## Coding agents
 
-`settings.agents` lists the agent CLIs installed from [numtide/llm-agents.nix](https://numtide.github.io/llm-agents.nix/), by the package names on that page. It starts with `goose-cli` (command `goose`) and `crush`. To add one, add its name to the list and rebuild.
-
-They come prebuilt from numtide's binary cache, which `modules/agents.nix` adds to `nix.settings`. That setting only takes effect after a switch, so the **first** switch that adds the input should pass the cache by hand, or it compiles goose (Rust) locally:
+`goose` and `crush` come with [desktop-config](https://github.com/SamAltmaniac/desktop-config#coding-agents), on llama and the laptop. The list, numtide's binary cache and how to add one are in its `agents.nix` and README. To update the agents without touching the desktop:
 
 ```fish
-sudo nixos-rebuild switch --flake .#llama \
-  --option extra-substituters https://cache.numtide.com \
-  --option extra-trusted-public-keys niks3.numtide.com-1:DTx8wZduET09hRmMtKdQDxNNthLQETkc/yaX7M4qK0g=
+nix flake update desktop-config/llm-agents
 ```
-
-Later switches need no flags. The input deliberately doesn't follow our nixpkgs: the cache only has builds against its own pinned nixpkgs-unstable. Update the agents with `nix flake update llm-agents`.
 
 ## OpenCode (agent from your phone)
 
@@ -686,10 +679,10 @@ What `modules/opencode.nix` sets up:
 
 ### Pairing the phone
 
-The first rebuild needs the newer agents flake (for `opencode2`):
+It needs an agents flake new enough to have `opencode2`. If the rebuild says that's missing:
 
 ```fish
-nix flake update llm-agents
+nix flake update desktop-config/llm-agents
 sudo nixos-rebuild switch --flake .#llama
 ```
 

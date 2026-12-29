@@ -17,7 +17,6 @@ in
     ../../modules/maths
     ../../modules/journal
     ../../modules/clock-calendar
-    ../../modules/agents.nix
     ../../modules/opencode.nix
     ../../modules/basalt
   ];
