@@ -9,7 +9,6 @@ in
   imports = [
     ./hardware.nix
     ../../modules/desktop
-    ../../modules/agents.nix
   ]
   # A fresh install lays the disk out with disko; an existing install keeps
   # its partitions, described by its own generated hardware config.

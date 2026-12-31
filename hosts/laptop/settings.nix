@@ -3,16 +3,15 @@
 # installing; see docs/laptop.md. This repo is public: no passwords, keys
 # or tokens here.
 let
-  # The user account, time zone, Xmobar weather and agent CLIs are shared
-  # with llama: change them in the top-level settings.nix and both hosts
-  # follow.
+  # The user account, time zone and Xmobar weather are shared with llama:
+  # change them in the top-level settings.nix and both hosts follow.
   shared = import ../../settings.nix;
 in
 {
   # Also the flake output's name: `nixos-rebuild switch --flake .#laptop`.
   hostName = "laptop";
 
-  inherit (shared) timeZone user weather agents;
+  inherit (shared) timeZone user weather;
 
   # null = keep the laptop's current NixOS install and its partitions: the
   # disks come from hosts/laptop/hardware-configuration.nix, a copy of the

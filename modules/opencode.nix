@@ -24,7 +24,9 @@ let
   basalt = settings.basalt or { enable = false; };
   keyFile = settings.remote.apiKeyFile;
 
-  agentPkgs = inputs.llm-agents.packages.${pkgs.stdenv.hostPlatform.system};
+  # The same llm-agents (and binary cache) that desktop-config gets goose and
+  # crush from.
+  agentPkgs = inputs.desktop-config.inputs.llm-agents.packages.${pkgs.stdenv.hostPlatform.system};
   opencode2 = agentPkgs.opencode2;
 
   # Upstream's binary is `opencode`; numtide installs it as `opencode2` so it
@@ -143,8 +145,8 @@ in
 lib.mkIf oc.enable {
   assertions = [
     {
-      assertion = !(builtins.elem "opencode" (settings.agents or [ ]));
-      message = "settings.opencode installs OpenCode 2 as `opencode`; remove \"opencode\" (OpenCode 1) from settings.agents.";
+      assertion = !(builtins.elem "opencode" config.desktop.agents);
+      message = "settings.opencode installs OpenCode 2 as `opencode`; remove \"opencode\" (OpenCode 1) from desktop.agents.";
     }
     {
       assertion = oc.httpsPort == null || !(builtins.elem oc.httpsPort [ 443 8443 10000 ]);

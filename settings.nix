@@ -482,15 +482,6 @@
     ];
   };
 
-  # Coding-agent CLIs from numtide's llm-agents.nix, by package name as listed
-  # at https://numtide.github.io/llm-agents.nix/ . Add a name, rebuild.
-  #   goose-cli  Block's goose agent (command: goose)
-  #   crush      Charm's terminal coding agent
-  agents = [
-    "goose-cli"
-    "crush"
-  ];
-
   # OpenCode 2 (modules/opencode.nix, README "OpenCode"): an always-on agent
   # server running as the user, wired to the local model, for the OpenCode
   # iPhone/iPad app (and the `opencode` command here). Pair a phone with
