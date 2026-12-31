@@ -32,7 +32,7 @@ flake.nix               inputs: nixpkgs 26.11, disko, llama.cpp, desktop-config
 settings.nix            ← everything machine-specific; edit this
 hosts/llama/            boot, NVIDIA driver, GPU power caps, network, users
 modules/llama-server.nix  model download + llama-server unit
-modules/desktop/        passes settings to the desktop repo (github.com/SamAltmaniac/desktop-config), which also installs goose and crush; shared by llama and laptop
+modules/desktop/        passes settings to the desktop repo (github.com/SamAltmaniac/desktop-config), which also installs the coding-agent CLIs; shared by llama and laptop
 modules/remote-access.nix  Tailscale + Funnel/serve for llama-server and Grafana
 modules/monitoring/     Prometheus, GPU/node exporters, Grafana + dashboard
 modules/model-storage.nix  optional RAID 0 SATA SSD array for /opt/models
@@ -660,7 +660,7 @@ The mount uses `nofail`, so the box still boots if the array is missing. The mod
 
 ## Coding agents
 
-`goose` and `crush` come with [desktop-config](https://github.com/SamAltmaniac/desktop-config#coding-agents), on llama and the laptop. The list, numtide's binary cache and how to add one are in its `agents.nix` and README. To update the agents without touching the desktop:
+The coding-agent CLIs (goose, crush, Antigravity, Grok, Claude Code, OpenCode 2, Mistral Vibe) come with [desktop-config](https://github.com/SamAltmaniac/desktop-config#coding-agents), on llama and the laptop. The list, numtide's binary cache and how to add one are in its `agents.nix` and README. To update the agents without touching the desktop:
 
 ```fish
 nix flake update desktop-config/llm-agents
