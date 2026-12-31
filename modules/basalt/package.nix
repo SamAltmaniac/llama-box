@@ -45,13 +45,13 @@ let
 in
 stdenv.mkDerivation (finalAttrs: {
   pname = "basalt";
-  version = "0.10.0";
+  version = "0.12.0";
 
   # Bump: change version, then put the new hash from
   #   nix store prefetch-file <url>
   src = fetchurl {
     url = "https://github.com/jesdga95/basalt/releases/download/v${finalAttrs.version}/basalt-v${finalAttrs.version}-linux-x64.tar.gz";
-    hash = "sha256-l3BiDakn0ctubT4KUjXwTzzRLUlFeug3Bg3tCDMlE5I=";
+    hash = "sha256-yDZsMAz4lrO/UiG5oVpS2uJ3NcFCmvUa57RxLl+UgkQ=";
   };
 
   nativeBuildInputs = [ autoPatchelfHook makeWrapper ];

@@ -537,7 +537,7 @@ To add a model, copy a profile:
 
 ## Basalt (second engine)
 
-[Basalt](https://github.com/jesdga95/basalt) is a Blackwell-only engine with its own model packs. `modules/basalt` packages its v0.10.0 Linux release and runs it as `basalt.service` on port 8081, set up in `settings.basalt`. It never runs alongside llama-server, because both need the GPUs: starting one stops the other.
+[Basalt](https://github.com/jesdga95/basalt) is a Blackwell-only engine with its own model packs. `modules/basalt` packages its v0.12.0 Linux release and runs it as `basalt.service` on port 8081, set up in `settings.basalt`. It never runs alongside llama-server, because both need the GPUs: starting one stops the other.
 
 ### Models and switching
 
@@ -576,6 +576,8 @@ curl -s localhost:8081/v1/chat/completions -H "Authorization: Bearer $key" \
 ```
 
 `$key` is the first key line of `/var/lib/llama-secrets/api-keys`. Basalt uses the same key file as llama-server.
+
+Change settings in `settings.nix`, not with the console's config editor (the cogwheel): the config is written afresh every time Basalt starts, so edits made there are lost.
 
 To add a pack, copy an entry in `settings.basalt.models` and rebuild. To drop one, comment it out and delete its `.basalt` file.
 
