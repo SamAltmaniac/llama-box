@@ -1,5 +1,5 @@
 # Basalt (github.com/jesdga95/basalt, MIT): a Blackwell-only engine for MoE
-# models, here for Qwen4-35B-A3B's NVFP4 pack. Packaged from the upstream
+# models (the packs are in settings.basalt.models). Packaged from the upstream
 # Linux release archive (built on Ubuntu 24.04), patched to run on NixOS:
 #
 # - the ELF interpreter and libstdc++ come from nixpkgs (autoPatchelfHook);
@@ -45,13 +45,13 @@ let
 in
 stdenv.mkDerivation (finalAttrs: {
   pname = "basalt";
-  version = "0.8.0";
+  version = "0.10.0";
 
   # Bump: change version, then put the new hash from
   #   nix store prefetch-file <url>
   src = fetchurl {
     url = "https://github.com/jesdga95/basalt/releases/download/v${finalAttrs.version}/basalt-v${finalAttrs.version}-linux-x64.tar.gz";
-    hash = "sha256-85j8mYsdVBNsQAaEYHxuDuK7LEFp8XnHAJdsfaDahb0=";
+    hash = "sha256-l3BiDakn0ctubT4KUjXwTzzRLUlFeug3Bg3tCDMlE5I=";
   };
 
   nativeBuildInputs = [ autoPatchelfHook makeWrapper ];
@@ -63,11 +63,12 @@ stdenv.mkDerivation (finalAttrs: {
   dontStrip = true;
 
   # The server's start check refuses any package version other than
-  # uv.lock's. Upstream main has since relaxed that for distribution Pythons
-  # (only a missing package counts); do the same here, for nixpkgs' Python.
+  # uv.lock's, except on distribution Pythons, where only a missing package
+  # counts. It knows those by their EXTERNALLY-MANAGED file, which nixpkgs'
+  # Python lacks, so treat this one the same way here.
   postPatch = ''
     substituteInPlace serve/doctor.py \
-      --replace-fail "elif version and have != version:" "elif False:"
+      --replace-fail "elif version and have != version and not managed:" "elif False:"
   '';
 
   installPhase = ''
