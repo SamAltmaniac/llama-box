@@ -5,6 +5,7 @@
 let
   cfg = config.services.llama-box;
   llm = settings.llm;
+  engine = import ./engine.nix { inherit lib settings; };
   keyFile = settings.remote.apiKeyFile;
   m = llm.models.${llm.model} or (throw
     "settings.llm.model = \"${llm.model}\" is not in settings.llm.models (${lib.concatStringsSep ", " (builtins.attrNames llm.models)})");
@@ -31,6 +32,9 @@ let
     "--jinja"
     "--metrics" # Prometheus endpoint at /metrics (needs an API key when one is set)
   ]
+  # Optional extra files from the same download folder.
+  ++ lib.optionals (m ? draft) [ "--model-draft" "${modelDir}/${m.draft}" ]
+  ++ lib.optionals (m ? mmproj) [ "--mmproj" "${modelDir}/${m.mmproj}" ]
   ++ lib.optionals (llm.devices != null) [ "--device" (lib.concatStringsSep "," llm.devices) ]
   ++ lib.optionals (llm.tensorSplit != null) [ "--tensor-split" llm.tensorSplit ]
   ++ m.args
@@ -55,6 +59,8 @@ let
     if ! grep -qxF "$(cat "$metrics")" ${keyFile}; then
       { echo "# prometheus scrape key (metrics-key)"; cat "$metrics"; echo; } >> ${keyFile}
     fi
+    # The first key alone, for Prometheus to scrape Basalt, which takes only that one.
+    ( umask 077; grep -v '^[[:space:]]*#' ${keyFile} | grep -m1 . | tr -d '\n' > ${dirOf keyFile}/first-key )
     chmod 600 ${keyFile} "$metrics"
   '';
 in
@@ -104,7 +110,8 @@ in
 
     systemd.services.llama-server = {
       description = "llama-server: ${llm.model} (5070 + 5060 Ti)";
-      wantedBy = [ "multi-user.target" ];
+      # Not at boot while Basalt is the default engine (settings.basalt.autostart).
+      wantedBy = lib.optional (!engine.isBasalt) "multi-user.target";
       wants = [ "network-online.target" "llama-model-fetch.service" ];
       requires = lib.optional (keyFile != null) "llama-api-key-init.service";
       after = [
