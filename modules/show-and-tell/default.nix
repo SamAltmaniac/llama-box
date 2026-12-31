@@ -16,7 +16,7 @@ let
   t = settings.tutor;
   j = settings.journal or { enable = false; };
   s = settings.stories or { enable = false; };
-  llm = settings.llm;
+  engine = import ../engine.nix { inherit lib settings; };
 
   owui = config.services.open-webui.package;
   owuiPython = pkgs.python3.withPackages (ps: [ (ps.toPythonModule owui) ]);
@@ -40,7 +40,7 @@ lib.mkIf (st.enable && t.enable) {
     SHOWTELL_NAME = st.name;
     SHOWTELL_PIPE_FILE = "${./show-and-tell.py}";
     SHOWTELL_SUGGESTIONS = builtins.toJSON st.suggestions;
-    SHOWTELL_LLM_MODEL = llm.model; # llama-server runs with --alias <model name>
+    SHOWTELL_LLM_MODEL = engine.model; # the default engine's model name (modules/engine.nix)
   };
 
   systemd.services.open-webui = {
