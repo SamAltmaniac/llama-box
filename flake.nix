@@ -9,6 +9,10 @@
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
+    # The desktop (XMonad, Xmobar, Rofi, Ghostty...), shared by llama and the
+    # laptop. Pull in changes with `nix flake update desktop-config`.
+    desktop-config.url = "github:SamAltmaniac/desktop-config";
+
     # llama.cpp master: Qwen4 (arch "qwen4exp") support is newer than the
     # nixpkgs llama-cpp package. Bump with `nix flake update llama-cpp`.
     llama-cpp = {

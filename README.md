@@ -32,7 +32,7 @@ flake.nix               inputs: nixpkgs 26.11, disko, llama.cpp, llm-agents
 settings.nix            ← everything machine-specific; edit this
 hosts/llama/            boot, NVIDIA driver, GPU power caps, network, users
 modules/llama-server.nix  model download + llama-server unit
-modules/desktop/        XMonad, Xmobar, Rofi, Ghostty, Firefox, Brave, Thunar, VLC (LaserWave, Iosevka); shared by llama and laptop
+modules/desktop/        passes settings to the desktop repo (github.com/SamAltmaniac/desktop-config); shared by llama and laptop
 modules/remote-access.nix  Tailscale + Funnel/serve for llama-server and Grafana
 modules/monitoring/     Prometheus, GPU/node exporters, Grafana + dashboard
 modules/model-storage.nix  optional RAID 0 SATA SSD array for /opt/models
@@ -495,49 +495,16 @@ curl -s 'http://127.0.0.1:8095/speak?text=half%20past%20three' -o /tmp/t.mp3; an
 
 ## Desktop (local display on the 5070)
 
-XMonad with Xmobar, Rofi, Ghostty and Firefox, in the [LaserWave](https://github.com/Jaredk3nt/laserwave) colour scheme with Iosevka Nerd Font. It also installs Zathura (MuPDF PDF backend, LaserWave colours, the default PDF viewer), Emacs, Neovim, Zed (command `zeditor`), the Yazi file manager (run `y` in fish; it leaves you in the directory you quit in), and fish as your login shell. Everything lives in `modules/desktop/`:
+XMonad, Xmobar, Rofi, Ghostty and the apps live in their own repo, [desktop-config](https://github.com/SamAltmaniac/desktop-config), used here as a flake input. Its README has the keys, what each part of the bar means, and how to try a change before pushing it. `modules/desktop/` passes it this repo's settings: `user`, `llm.port`, `sataDrives`, `weather`, and the laptop's `desktop` block.
 
-| File | What |
-|---|---|
-| `xmonad.hs` | window manager; NixOS compiles it at build time, so there's no `~/.xmonad` |
-| `default.nix` | packages, fonts, the generated Xmobar config and its status scripts, and the links into `~/.config` |
-| `ghostty.conf` | terminal (`~/.config/ghostty/config`) |
-| `rofi.rasi` | launcher (`~/.config/rofi/config.rasi`) |
-| `zathurarc` | PDF viewer (`~/.config/zathura/zathurarc`). Pages are recoloured dark; `Ctrl+r` toggles back to the original look. |
+To pull in changes made there:
 
-The files in `~/.config` are read-only links into the Nix store, recreated on every switch. **Edit the files in the repo, not in `~/.config`.**
+```fish
+nix flake update desktop-config
+sudo nixos-rebuild switch --flake .#llama   # or .#laptop
+```
 
-Keys (Super = the Windows key):
-
-| Keys | Action |
-|---|---|
-| `Super+Enter` | Ghostty |
-| `Super+p` / `Super+Shift+p` | Rofi apps / run a command |
-| `Super+Tab` | Rofi window switcher |
-| `Super+f` | Firefox |
-| `Super+Shift+Enter` | swap focused window into master |
-| `Super+Space` | next layout (Tall → Wide → Full) |
-| `Super+j` / `k`, `Super+Shift+j` / `k` | focus / move windows |
-| `Super+h` / `l` | shrink / grow master |
-| `Super+1..9`, `Super+Shift+1..9` | go to / send to workspace |
-| `Super+b` | hide / show the bar |
-| `Super+Shift+c` | close window |
-| `Super+q` | restart xmonad into the latest build (after `nixos-rebuild switch`) |
-| `Super+Shift+q` | log out |
-
-The bar shows workspaces, layout and window title on the left. On the right it shows llama-server status (● running / ○ stopped), storage link health, each card's utilisation and VRAM, CPU, memory, Canberra weather, and the date, with a `|` between sections.
-
-Storage link health reads like `chipset 8.0 GT/s x4  sata ● ● ● ●` and refreshes every minute. The first part is the CPU-to-chipset PCIe link that carries all four SATA ports; it turns red if it is not at 8 GT/s (Gen3), for example after a BIOS reset undoes the forced Gen3 setting, which cuts the model array to about a third of its speed. Then there is one dot per SATA drive, in the order of `settings.sataDrives` (840, 850, 860, 870), found by model in `/dev/disk/by-id` so the order never depends on `sdX` letters. A mint ● is a drive linked at 6.0 Gbps and in sync in the md array. A red ● is a drive that is there but on a slower link or not in an assembled array, and a red ○ is a drive that isn't detected. Any drive that isn't mint is also named after the dots with the reason: `840 3.0G` (slow link), `840 down` (link down), `840 raid` (not in the array) or `840 off` (missing). For example, `sata ● ○ ● ●  850 off`.
-
-Weather reads like `󰖕 21° 12/27 󰖗 0.4mm 30%  ⚠ Severe Thunderstorm +1`: today's forecast icon, the latest temperature at Canberra Airport, today's forecast min/max, rain since 9 am, today's chance of rain, then any current ACT warnings in red (the first one named, `+N` for the rest). Clicking it opens BOM's Canberra forecast page. It comes from the Bureau of Meteorology's anonymous FTP feeds (observations IDN60920, précis forecasts IDN11060, ACT warnings IDZ00061), not BOM's JSON app API, which started refusing scripts in December 2026. The bar checks every minute, but each file is only downloaded when the cached copy is older than 10 minutes (observations, warnings) or an hour (forecast), and a failed download waits 5 minutes before retrying. Offline it keeps showing the last data, greyed with a `?` after two hours, or `wx offline` if it has never downloaded anything. The cache is in `~/.cache/xmobar-weather/`. Station, forecast area and feeds are in `settings.weather`; set it to `null` to hide the weather.
-
-After changing anything in `modules/desktop/`, run `nixos-rebuild switch`, then:
-- **xmonad.hs:** press `Super+q`.
-- **Xmobar:** `Super+q` also restarts the bar.
-- **Ghostty or Rofi:** open a new window; they read their config at start.
-- **Fonts:** log out and back in.
-- **Login shell (fish):** takes effect at your next login.
-- **Yazi `y` function:** open a new fish shell (or run `exec fish`).
+The desktop on kidbook (`modules/kid-desktop/`) is separate and stays in this repo.
 
 ## Switching models
 

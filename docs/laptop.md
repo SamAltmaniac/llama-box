@@ -13,7 +13,7 @@ sound, brightness keys, lid and screen lock, external monitors, battery.
 | `hosts/laptop/default.nix` | network, users, sound, lock, touchpad, monitors |
 | `hosts/laptop/hardware.nix` | Intel graphics + NVIDIA PRIME offload, power, webcam |
 | `hosts/laptop/disko.nix` | fresh installs only: ESP, swap, LUKS-encrypted ext4 root |
-| `modules/desktop/` | the desktop, shared with llama |
+| `modules/desktop/` | the desktop, shared with llama (from the [desktop-config](https://github.com/SamAltmaniac/desktop-config) repo) |
 
 The user account, time zone, weather and agent list come from the top-level
 `settings.nix`, so both machines stay the same. Change them there.
