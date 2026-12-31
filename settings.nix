@@ -180,8 +180,8 @@
     # Its own port, next to llama-server's.
     port = 8081;
 
-    # Packs, downloaded once each into <llm.modelDir>/basalt/ (216 GB for all
-    # six). Comment one out to skip it; delete its .basalt file to free
+    # Packs, downloaded once each into <llm.modelDir>/basalt/ (235 GB for all
+    # seven). Comment one out to skip it; delete its .basalt file to free
     # the space. The first one is loaded when the server starts, and is the
     # one the tutor and the other apps use while Basalt is the default.
     #
@@ -266,6 +266,23 @@
           max-context = 65536;
           kv = "int8";
           ram-reserve-mib = 2048;
+        };
+      }
+      {
+        # Muse Glimmer 1.5 30B (dense), Meta's NVFP4 release with its DFlash 2
+        # drafter: 19.3 GB, too big for one card. "split" divides the layers:
+        # the 5070 (first) takes as many as it has room for, the 5060 Ti the
+        # rest, and only activations cross the x1 link. Nothing in RAM but
+        # the image and video reader (`vision`). Needs Basalt 0.10.0 or newer.
+        alias = "muse-glimmer-1.5-basalt";
+        repo = "jesdga/Muse-Glimmer-1.5-Basalt";
+        file = "Muse-Glimmer-1.5-30B-NVFP4.basalt";
+        settings = {
+          gpu = "1,0";
+          gpu-mode = "split";
+          max-context = 131072;
+          kv = "int8";
+          vision = "dynamic";
         };
       }
       {

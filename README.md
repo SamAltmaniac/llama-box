@@ -542,7 +542,7 @@ To add a model, copy a profile:
 
 ## Basalt (the default engine)
 
-[Basalt](https://github.com/jesdga95/basalt) is a Blackwell-only engine with its own model packs. `modules/basalt` packages its v0.10.0 Linux release and runs it as `basalt.service` on port 8081, set up in `settings.basalt`. It never runs alongside llama-server, because both need the GPUs: starting one stops the other.
+[Basalt](https://github.com/jesdga95/basalt) is a Blackwell-only engine with its own model packs. `modules/basalt` packages its v0.12.0 Linux release and runs it as `basalt.service` on port 8081, set up in `settings.basalt`. It never runs alongside llama-server, because both need the GPUs: starting one stops the other.
 
 ### Which engine is the default
 
@@ -563,7 +563,7 @@ To add a model, copy a profile:
 
 ### Models and switching
 
-`settings.basalt.models` lists the packs. `basalt-fetch` downloads any that are missing into `<llm.modelDir>/basalt/`, one after another (216 GB for all six). One Basalt server holds all of them behind its router, with one model loaded at a time:
+`settings.basalt.models` lists the packs. `basalt-fetch` downloads any that are missing into `<llm.modelDir>/basalt/`, one after another (235 GB for all seven). One Basalt server holds all of them behind its router, with one model loaded at a time:
 
 | Alias | Model | Pack | Cards |
 |---|---|---|---|
@@ -571,6 +571,7 @@ To add a model, copy a profile:
 | `flash-next-basalt` | Qwen3.8-Flash-Next 177B, UD-IQ1_S | 70.4 GB | 5070 + 5060 Ti peer; experts that don't fit come from RAM and the array |
 | `inkling-2-mini-basalt` | Inkling 2 Mini, NVFP4-MX8 | 19.6 GB | 5070 + 5060 Ti peer |
 | `mistral-5-nano-basalt` | Mistral 5 Nano Preview 95B, MXFP4 | 59.2 GB | 5070 + 5060 Ti peer; the rest in RAM, the coldest experts from the array ([details](#mistral-5-nano-will-it-fit)) |
+| `muse-glimmer-1.5-basalt` | Muse Glimmer 1.5 30B (dense), NVFP4 + DFlash 2 drafter | 19.3 GB | layers split over 5070 + 5060 Ti; reads images and video |
 | `gemma-4-26b-basalt` | Gemma 4 26B-A4B | 18.4 GB | 5060 Ti alone, some experts in RAM |
 | `gemma-4-12b-basalt` | Gemma 4 12B | 14.4 GB | 5060 Ti alone |
 
@@ -597,6 +598,8 @@ curl -s localhost:8081/v1/chat/completions -H "Authorization: Bearer $key" \
 ```
 
 `$key` is the first key line of `/var/lib/llama-secrets/api-keys`. Basalt uses the same key file as llama-server.
+
+Change settings in `settings.nix`, not with the console's config editor (the cogwheel): the config is written afresh every time Basalt starts, so edits made there are lost.
 
 To add a pack, copy an entry in `settings.basalt.models` and rebuild. To drop one, comment it out and delete its `.basalt` file.
 
