@@ -66,11 +66,11 @@ in
     # the OLED (3840x2400) wants 192.
     dpi = 96;
 
-    # Xmobar's llm dot shows whether llama-server on llama answers, over
+    # Xmobar's llm dot shows whether Basalt on llama answers, over
     # Tailscale (MagicDNS name "llama"). null hides it.
     remoteLlm = {
       name = "llama";
-      url = "http://llama:8080";
+      url = "http://llama:8081";
     };
   };
 }

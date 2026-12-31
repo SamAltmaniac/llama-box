@@ -163,7 +163,7 @@
     extraArgs = [ ];
   };
 
-  # Basalt (modules/basalt, README "Basalt"): a second engine with its own
+  # Basalt (modules/basalt, README "Basalt"): the default engine, with its own
   # model packs. One Basalt server holds every model below; a request's
   # `model` (the alias) picks one and Basalt swaps on the fly, one loaded at
   # a time. It and llama-server never run at once:
@@ -172,15 +172,20 @@
   basalt = {
     enable = true;
 
-    # true = Basalt instead of llama-server at boot. Leave false while testing.
-    autostart = false;
+    # true = Basalt is the default engine: it starts at boot instead of
+    # llama-server, and the tutor, diary, Story Time, Maths Time, OpenCode and
+    # the bar's llm dot use it, with the first model below. false = all of
+    # that goes back to llama-server and `llm.model`. (`remote.expose`
+    # publishes llama-server's port either way.)
+    autostart = true;
 
-    # Its own port, so nothing aimed at llama-server reaches it by accident.
+    # Its own port, next to llama-server's.
     port = 8081;
 
     # Packs, downloaded once each into <llm.modelDir>/basalt/ (235 GB for all
     # seven). Comment one out to skip it; delete its .basalt file to free
-    # the space. The first one is loaded when the server starts.
+    # the space. The first one is loaded when the server starts, and is the
+    # one the tutor and the other apps use while Basalt is the default.
     #
     # Cards are nvidia-smi indices: "0" = 5060 Ti 16 GB on the x1 riser,
     # "1" = 5070 12 GB on x16. In a list the first is the main card: it runs
@@ -206,8 +211,8 @@
       }
       # Uncensored Qwen4 (community "Unbound" abliterated pack, same size and
       # layout as the official one; Apache-2.0). Uncomment to download it and
-      # serve it beside the official model. Keep it away from the tutor,
-      # which only ever talks to llama-server.
+      # serve it beside the official model. Never put it first
+      # in this list: the first model is the one the tutor uses.
       # {
       #   alias = "qwen4-35b-unbound-basalt";
       #   repo = "nokeepai/Qwen4-35B-A3B-Unbound-Basalt";
@@ -423,7 +428,7 @@
     images = {
       # Where pictures are painted, when you run `storybook paint`:
       #   "local"  FLUX.2 [klein] 4B (Apache 2.0) with stable-diffusion.cpp on
-      #            one card. llama-server is stopped while it paints (both
+      #            one card. The LLM engine is stopped while it paints (both
       #            cards are full with the LLM) and started again after, so
       #            the tutor is off for those few minutes. Weights (~9 GB)
       #            download into llm.modelDir/storybook on first use.

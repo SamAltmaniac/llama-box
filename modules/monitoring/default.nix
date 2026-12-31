@@ -1,7 +1,8 @@
 # Monitoring: Prometheus + Grafana on the host.
 #   - nvidia-gpu exporter (both cards: RTX 5070 + RTX 5060 Ti)
 #   - node exporter (CPU, RAM, disk, CPU temperature, service states)
-#   - llama-server's own /metrics (tokens/s), scraped with an API key
+#   - llama-server's and Basalt's own /metrics (tokens/s), scraped with an API
+#     key; only one of them runs at a time, so the other target shows as down
 # Grafana serves the "llama-box" dashboard on :3000 (LAN) and, via Tailscale,
 # on https://<host>.<tailnet>.ts.net:8443 (see modules/remote-access.nix).
 { config, lib, pkgs, settings, ... }:
@@ -9,6 +10,7 @@ let
   keyFile = settings.remote.apiKeyFile;
   metricsKeyFile = "${dirOf keyFile}/metrics-key";
   secretsDir = "/var/lib/grafana-secrets";
+  basalt = settings.basalt or { enable = false; };
 
   dashboards = pkgs.writeTextDir "llama-box.json"
     (builtins.toJSON (import ./dashboard.nix { inherit lib; }));
@@ -61,14 +63,23 @@ in
       } // lib.optionalAttrs (keyFile != null) {
         authorization.credentials_file = "/run/credentials/prometheus.service/llama-metrics-key";
       })
-    ];
+    ] ++ lib.optional basalt.enable ({
+      job_name = "basalt";
+      params.format = [ "prometheus" ]; # its /metrics is JSON otherwise
+      static_configs = [{ targets = [ "127.0.0.1:${toString basalt.port}" ]; }];
+    } // lib.optionalAttrs (keyFile != null) {
+      authorization.credentials_file = "/run/credentials/prometheus.service/basalt-key";
+    });
   };
 
   # Hand Prometheus the scrape key without making the secrets dir readable.
   systemd.services.prometheus = lib.mkIf (keyFile != null) {
     requires = [ "llama-api-key-init.service" ];
     after = [ "llama-api-key-init.service" ];
-    serviceConfig.LoadCredential = [ "llama-metrics-key:${metricsKeyFile}" ];
+    serviceConfig.LoadCredential = [
+      "llama-metrics-key:${metricsKeyFile}"
+      "basalt-key:${dirOf keyFile}/first-key" # Basalt takes one key only
+    ];
   };
 
   # ------------------------------------------------------------------ grafana

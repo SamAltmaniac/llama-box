@@ -6,9 +6,11 @@ directory and environment, through Open WebUI's own database layer:
   - creates or updates the "tutor" model: the system prompt, its base model,
     voice and starter questions. The prompt's {{USER_NAME}} is filled in by
     Open WebUI with the signed-in account's name.
-    Every signed-in user can read it. llama-server's model is registered too
+    Every signed-in user can read it. Its base model is registered too
     (a preset needs read access to its base model), hidden from the model
     picker and given the same prompt, so a child's account only gets the tutor.
+  - with "plainChat" set, adds a second entry on the same base model without
+    the tutor's prompt. It has no access grants, so only admins see it.
   - turns on "read answers aloud" for every non-admin account.
 
 Needs an admin account to own the preset, so on the very first start (before
@@ -74,22 +76,39 @@ async def main():
     )
 
     # Open WebUI only lets a user run a preset if they may also read its base
-    # model, and the base must stay active. So llama-server's model is
+    # model, and the base must stay active. So the base model is
     # registered readable by everyone, hidden from the model picker, and
     # given the same system prompt: picked some other way (a ?models= link),
-    # it is still the tutor. Every model in this Open WebUI is the tutor.
+    # it is still the tutor.
     base = ModelForm(
         id=cfg["baseModel"],
         base_model_id=None,
         name=cfg["baseModel"],
         params=ModelParams(system=prompt, **cfg["params"]),
-        meta=ModelMeta(description="llama-server (used through the tutor preset)", hidden=True),
+        meta=ModelMeta(description="Used through the tutor preset", hidden=True),
         access_grants=[{"principal_type": "user", "principal_id": "*", "permission": "read"}],
         is_active=True,
         commit_message="llama-box: base model for the tutor preset",
     )
 
-    for f in (base, form):
+    forms = [base, form]
+
+    # The same model without the tutor's prompt, for the parent. No access
+    # grants: Open WebUI then shows it to admin accounts only.
+    plain_id = f"{cfg['baseModel']}-chat"
+    if cfg.get("plainChat"):
+        forms.append(ModelForm(
+            id=plain_id,
+            base_model_id=cfg["baseModel"],
+            name=f"{cfg['baseModel']} (plain chat)",
+            params=ModelParams(),
+            meta=ModelMeta(description="The tutor's model without the tutor's prompt. Admins only."),
+            access_grants=[],
+            is_active=True,
+            commit_message="llama-box: plain chat for admins",
+        ))
+
+    for f in forms:
         if await Models.get_model_by_id(f.id) is None:
             await Models.insert_new_model(f, user_id=admin.id)
             log(f"created model '{f.id}'")
