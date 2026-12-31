@@ -12,12 +12,22 @@ the parent fills (books/*.pdf, videos/*):
   POST /book/close
   POST /video/play         {"id": file}            mpv, full screen
   POST /video/pause | /video/resume | /video/stop
+  GET  /sketch               her Sketch page for show and tell (below)
+  GET  /sketch?id=page-….png  a given page
+  GET  /sketch/pages         her Sketch pages, oldest first
 
+Sketch pages come from her Sketchbook folder (KID_REMOTE_SKETCHBOOK, default
+~/Pictures/Sketchbook), read-only. /sketch picks the page she pressed the
+show-and-tell button on (Sketch writes .show-and-tell, valid for SHOW_FOR_S),
+else her newest page. It answers with a smaller JPEG copy and the crayon
+colours on it, counted from the pixels (the tutor's model can't see pictures,
+and shouldn't guess).
 Every request needs "Authorization: Bearer <token>" (the token file).
 Zathura is driven over its D-Bus interface (org.pwmt.zathura.PID-<pid>),
 mpv over its JSON IPC socket. Page numbers in this API start at 1.
 """
 
+import base64
 import json
 import os
 import re
@@ -26,6 +36,7 @@ import subprocess
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from urllib.parse import parse_qs, urlsplit
 
 LIBRARY = Path(os.environ["KID_REMOTE_LIBRARY"])
 BOOKS = LIBRARY / "books"
@@ -36,6 +47,8 @@ MPV = os.environ.get("KID_REMOTE_MPV", "mpv")
 TESSERACT = os.environ.get("KID_REMOTE_TESSERACT", "tesseract")
 RUNTIME = Path(os.environ.get("XDG_RUNTIME_DIR", "/tmp"))
 MPV_SOCKET = RUNTIME / "kid-remote-mpv.sock"
+SKETCHBOOK = Path(os.environ.get("KID_REMOTE_SKETCHBOOK") or Path.home() / "Pictures" / "Sketchbook")
+SHOW_FOR_S = 30 * 60
 VIDEO_EXT = {".mp4", ".mkv", ".webm", ".avi", ".mov", ".m4v", ".mp3", ".ogg", ".m4a", ".flac", ".wav"}
 
 state = {"zathura": None, "book": None, "mpv": None, "video": None}
@@ -206,6 +219,106 @@ def video_state():
     return {"id": p.name, "title": title_of(p)}
 
 
+# ----------------------------------------------------------------- Sketch
+
+# Sketch's crayon box (modules/kid-desktop/sketchbook/sketchbook.py), named
+# the way she'd say them, plus the paper.
+CRAYONS = {
+    "black": (0x1e, 0x1a, 0x22), "red": (0xe8, 0x31, 0x2f), "orange": (0xff, 0x8a, 0x1f),
+    "yellow": (0xff, 0xd4, 0x00), "green": (0x2f, 0xb1, 0x4a), "blue": (0x2f, 0x7d, 0xe1),
+    "purple": (0x9b, 0x4f, 0xd1), "pink": (0xff, 0x6f, 0xb5),
+}
+PAPER = (0xff, 0xff, 0xff)
+NEAR = 60 ** 2  # squared RGB distance: closer than this counts as that crayon
+MAX_WIDTH = 1440  # pixels across in the copy sent to llama
+
+
+def sketch_pages():
+    if not SKETCHBOOK.is_dir():
+        return []
+    pages = [p for p in SKETCHBOOK.glob("page-*.png") if p.is_file()]
+    return sorted(pages, key=lambda p: p.name)  # names are page-<date>_<time>.png
+
+
+def shown_page():
+    """The page she pressed show and tell on, if that was recent."""
+    try:
+        mark = json.loads((SKETCHBOOK / ".show-and-tell").read_text())
+        if time.time() - float(mark["at"]) < SHOW_FOR_S:
+            return in_folder(SKETCHBOOK, mark["page"])
+    except (OSError, ValueError, KeyError, TypeError):
+        pass
+    return None
+
+
+def colours(pix):
+    """[(crayon, share of the ink)], biggest first, and the share of the page inked.
+
+    Edge pixels blended with the paper are close to no crayon and are left out."""
+    counts = {name: 0 for name in CRAYONS}
+    paper = 0
+    total = pix.width * pix.height
+    for px, n in pix.color_count(colors=True).items():
+        rgb = tuple(px[:3])
+        best, dist = None, None
+        for name, c in list(CRAYONS.items()) + [("paper", PAPER)]:
+            d = sum((a - b) ** 2 for a, b in zip(rgb, c))
+            if dist is None or d < dist:
+                best, dist = name, d
+        if dist > NEAR:
+            continue
+        if best == "paper":
+            paper += n
+        else:
+            counts[best] += n
+    ink = sum(counts.values())
+    found = sorted(((k, v / ink) for k, v in counts.items() if ink and v / ink >= 0.02),
+                   key=lambda kv: -kv[1])
+    return [{"name": k, "share": round(v, 3)} for k, v in found], \
+        round(1 - paper / total, 3) if total else 0.0
+
+
+def sketch(name=None):
+    if name:
+        path = in_folder(SKETCHBOOK, name)
+        if not path or not path.name.startswith("page-") or path.suffix != ".png":
+            raise LookupError(f"no Sketch page {name!r}")
+        marked = False
+    else:
+        path = shown_page()
+        marked = path is not None
+        if path is None:
+            pages = sketch_pages()
+            if not pages:
+                raise LookupError("Sketch has no pages yet")
+            path = pages[-1]
+    import pymupdf
+    pix = pymupdf.Pixmap(str(path))
+    if pix.alpha:
+        pix = pymupdf.Pixmap(pix, 0)  # drop alpha
+    if pix.n != 3:
+        pix = pymupdf.Pixmap(pymupdf.csRGB, pix)
+    halvings = 0
+    while (pix.width >> halvings) > MAX_WIDTH:
+        halvings += 1
+    if halvings:
+        pix.shrink(halvings)
+    found, ink = colours(pix)
+    names = [p.name for p in sketch_pages()]
+    return {
+        "id": path.name,
+        "time": path.stat().st_mtime,
+        "marked": marked,  # she pressed show and tell on it
+        "number": names.index(path.name) + 1 if path.name in names else None,
+        "pages": len(names),
+        "width": pix.width,
+        "height": pix.height,
+        "colours": found,
+        "ink": ink,
+        "jpeg": base64.b64encode(pix.tobytes("jpg", jpg_quality=82)).decode(),
+    }
+
+
 # ------------------------------------------------------------------- HTTP
 
 class Handler(BaseHTTPRequestHandler):
@@ -229,10 +342,22 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         if not self.authorised():
             return
-        if self.path == "/library":
+        url = urlsplit(self.path)
+        if url.path == "/library":
             return self.reply(200, library())
-        if self.path == "/status":
+        if url.path == "/status":
             return self.reply(200, {"book": book_state(), "video": video_state()})
+        try:
+            if url.path == "/sketch":
+                name = (parse_qs(url.query).get("id") or [None])[0]
+                return self.reply(200, sketch(name))
+            if url.path == "/sketch/pages":
+                return self.reply(200, {"pages": [{"id": p.name, "time": p.stat().st_mtime}
+                                                  for p in sketch_pages()]})
+        except LookupError as e:
+            return self.reply(404, {"error": str(e)})
+        except Exception as e:  # noqa: BLE001 - report, keep serving
+            return self.reply(500, {"error": str(e)})
         self.reply(404, {"error": "not found"})
 
     def do_POST(self):

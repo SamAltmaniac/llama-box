@@ -3,10 +3,11 @@
   diary                        every account's diary: days, how much was said,
                                and a ! on days with a worrying word in them
   diary show [DAY] [-c NAME]   one day: the diary page (if she has heard it)
-                               and everything she said, with times.
+                               and everything she said, with times, and
+                               any Show and Tell pictures (file paths)
                                DAY = today (default), yesterday, a weekday,
                                or 2026-12-16
-  diary forget DAY [-c NAME]   remove one day from her diary
+  diary forget DAY [-c NAME]   remove one day from her diary (and its pictures)
 
 -c picks the child's account by name when there is more than one.
 """
@@ -87,7 +88,9 @@ def cmd_list(_):
             day = date.fromisoformat(p.stem)
             mark = "!" if e.get("worry") else " "
             n = len(e.get("said", []))
-            print(f"  {mark} {p.stem} {day.strftime('%a')}  {n} thing{'s' if n != 1 else ''} said")
+            np = len(e.get("pictures", []))
+            pics = f", {np} picture{'s' if np != 1 else ''}" if np else ""
+            print(f"  {mark} {p.stem} {day.strftime('%a')}  {n} thing{'s' if n != 1 else ''} said{pics}")
     if any((load(p) or {}).get("worry") for _, d in acc for p in d.glob("????-??-??.json")):
         print("\n! = has a word like hurt, scared, sad or secret in it. Have a look: `diary show DAY`.")
 
@@ -96,7 +99,7 @@ def cmd_show(a):
     name, d = pick(a.child)
     day = parse_day(a.day)
     e = load(d / f"{day.isoformat()}.json")
-    if not e or not e.get("said"):
+    if not e or not (e.get("said") or e.get("pictures")):
         print(f"Nothing in {name}'s diary for {day.isoformat()}.")
         return
     print(f"{name}, {day.strftime('%A %-d %B %Y')}{'   (! worrying word)' if e.get('worry') else ''}\n")
@@ -104,11 +107,23 @@ def cmd_show(a):
         stale = "" if e.get("page_from") == len(e["said"]) else \
             " (written before she added more; redone next time she hears it)"
         print(f"Diary page{stale}:\n{e['page']}\n")
-    print("What she said:")
-    for s in e["said"]:
+    pics = {p["file"]: i + 1 for i, p in enumerate(e.get("pictures", []))}
+    if pics:
+        print("Show and Tell pictures:")
+        for p in e["pictures"]:
+            cols = ", ".join(p.get("colours") or []) or "no colours found"
+            print(f"  [{pics[p['file']]}] {p.get('time', '--:--')}  {d / p['file']}  ({cols})")
+        print()
+    if e.get("said"):
+        print("What she said:")
+    for s in e.get("said", []):
         if s.get("asked"):
             print(f"         (asked: {s['asked']})")
-        print(f"  {s.get('time', '--:--')}  {s['text']}")
+        about = f"[{pics[s['picture']]}] " if s.get("picture") in pics else \
+            "[picture] " if s.get("picture") else ""
+        print(f"  {s.get('time', '--:--')}  {about}{s['text']}")
+    if pics:
+        print("\nCopy a picture off the box: sudo cp PATH ~/  (it's in Open WebUI's state directory)")
 
 
 def cmd_forget(a):
@@ -121,6 +136,12 @@ def cmd_forget(a):
     if input(f"Remove {day.isoformat()} from {name}'s diary? [y/N] ").strip().lower() != "y":
         print("Kept.")
         return
+    e = load(p) or {}
+    for pic in e.get("pictures", []):
+        f = d / pic.get("file", "")
+        # Only this day's own copies (pictures/<day>_<time>.jpg).
+        if f.parent == d / "pictures" and f.name.startswith(day.isoformat()):
+            f.unlink(missing_ok=True)
     p.unlink()
     print("Removed. (Her chat with the diary that day is still in the tutor's chats.)")
 

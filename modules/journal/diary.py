@@ -19,9 +19,15 @@ description: A diary she talks to: it writes down her day and reads it back to h
 #   another question about it       the LLM answers from her recent pages
 #   anything else                   written down, and the buddy answers it
 #
+# Pictures from Show and Tell (modules/show-and-tell) are kept with the day
+# too: "pictures" in the day's file, the JPEGs in <account id>/pictures/, and
+# her words about a picture carry its file name. A day's page shows them
+# above the words.
+#
 # A parent reads, and can remove, days with the `diary` command on the box.
 # Nothing here is secret from the parent, and the buddy says so if asked.
 
+import base64
 import json
 import os
 import re
@@ -63,6 +69,8 @@ WORRY = re.compile(r"\b(hurt|hurts|hit|hits|hitting|kick(ed)?|punch(ed)?|bit me|
 SORRY = "Oh dear, my thinking is having a rest. Your words are safe in your diary though!"
 
 NAME_SAFE = re.compile(r"[^A-Za-z0-9_-]")
+IMAGE_RE = re.compile(r"!\[[^\]]*\]\([^)]*\)")  # pictures: never sent to the LLM
+HIDDEN_RE = re.compile(r"\[\]\(#[^)]*\)")  # Show and Tell's invisible markers
 
 
 # ------------------------------------------------------------------ storage
@@ -242,6 +250,11 @@ class Pipe:
             return "Your diary is still empty. Tell me about your day, and I'll write it down!"
         entry = load_day(d, day)
         when = relative(day, today)
+        pictures = self.pictures(d, entry)
+        if not entry["said"] and pictures:
+            return ("".join(pictures) + f"You showed me {'this picture' if len(pictures) == 1 else 'these pictures'} "
+                    f"{when}. Would you like to tell me about "
+                    f"{'it' if len(pictures) == 1 else 'them'} now?")
         if not entry["said"]:
             others = [x for x in days_with_entries(d) if x < day][-1:]
             hint = f" The last page is from {relative(others[0], today).removeprefix('on ')}." if others else ""
@@ -250,6 +263,8 @@ class Pipe:
 
         async def gen():
             yield f"**{spoken_date(day)}**\n\n"
+            for p in pictures:
+                yield p
             page = entry.get("page") if entry.get("page_from") == len(entry["said"]) else None
             if page is None:
                 parts = []
@@ -350,23 +365,44 @@ in the past tense, in 3 to 8 short, simple sentences a five-year-old can follow 
 read aloud. Use her own words and her facts only: do not add places, people, feelings or
 events she didn't mention, and leave out anything that was only a question to the diary.
 Her words were typed by speech recognition, so quietly fix words that were clearly misheard.
+Some of her words may be about a picture she drew: write those as "I drew a picture of ...",
+then what she said about it.
 Keep it gentle and positive, but true to what she said: if she said she was sad, say so
 kindly. No title, no date, no lists, no emoji. Write only the diary page."""
 
     def day_words(self, entry):
         lines = []
+        about = None
         for s in entry["said"]:
+            pic = s.get("picture")
+            if pic != about:
+                lines.append("(She is showing a picture she drew and telling about it.)" if pic
+                             else "(She is telling about her day.)")
+                about = pic
             if s.get("asked"):
                 lines.append(f"(Diary asked: {s['asked']})")
             lines.append(f"She said: {s['text']}")
         return "\n".join(lines)
+
+    def pictures(self, d, entry):
+        """Markdown for the day's Show and Tell pictures (shown, not read aloud)."""
+        out = []
+        for p in entry.get("pictures", []):
+            f = d / p.get("file", "")
+            if f.parent != d / "pictures" or not f.is_file():
+                continue
+            try:
+                out.append(f"![](data:image/jpeg;base64,{base64.b64encode(f.read_bytes()).decode()})\n\n")
+            except OSError:
+                continue
+        return out
 
     # ------------------------------------------------------------- plumbing
 
     def last_question(self, messages):
         for m in reversed(messages):
             if m.get("role") == "assistant":
-                qs = re.findall(r"[^.!?\n]*\?", text_of(m))
+                qs = re.findall(r"[^.!?\n]*\?", IMAGE_RE.sub("", text_of(m)))
                 return qs[-1].strip() if qs else ""
         return ""
 
@@ -374,7 +410,7 @@ kindly. No title, no date, no lists, no emoji. Write only the diary page."""
         out = []
         for m in messages[-10:]:
             if m.get("role") in ("user", "assistant"):
-                t = text_of(m).strip()
+                t = HIDDEN_RE.sub("", IMAGE_RE.sub("", text_of(m))).strip()
                 if t:
                     out.append({"role": m["role"], "content": t})
         return out

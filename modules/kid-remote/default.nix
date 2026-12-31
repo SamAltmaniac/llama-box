@@ -7,6 +7,8 @@
 # token in /var/lib/kid-remote/token (made on first start). It can only open
 # files in the library folders the parent fills:
 #   <libraryDir>/books/*.pdf   <libraryDir>/videos/*
+# and, for Show and Tell (modules/show-and-tell on llama), read her Sketch
+# pages in ~/Pictures/Sketchbook (read-only: it sends llama a JPEG copy).
 #
 # On kidbook: import this module and set services.kid-remote.enable = true.
 { config, lib, pkgs, ... }:
