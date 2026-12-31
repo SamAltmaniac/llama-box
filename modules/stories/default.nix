@@ -16,6 +16,7 @@ let
   s = settings.stories or { enable = false; };
   t = settings.tutor;
   llm = settings.llm;
+  engine = import ../engine.nix { inherit lib settings; };
 
   stateDir = "/var/lib/storybook";
   publicDir = "${stateDir}/public";
@@ -34,8 +35,8 @@ let
   storybookConfig = pkgs.writeText "storybook.json" (builtins.toJSON {
     inherit stateDir;
     inherit (s) books wordsPerPage images;
-    llmUrl = "http://127.0.0.1:${toString llm.port}/v1";
-    llmModel = llm.model; # llama-server runs with --alias <model name>
+    llmUrl = "http://127.0.0.1:${toString engine.port}/v1";
+    llmModel = engine.model;
     llmKeyFile = settings.remote.apiKeyFile;
     reviewPort = 4445;
     hf = lib.getExe' pkgs.python3Packages.huggingface-hub "hf";
@@ -52,7 +53,7 @@ let
   });
 
   storybook = pkgs.writeShellScriptBin "storybook" ''
-    # Reads llama-server's key, stops/starts it for local painting and
+    # Reads the LLM's API key, stops/starts the engine for local painting and
     # writes ${stateDir}: runs as root.
     if [ "$(id -u)" != 0 ]; then
       exec sudo --preserve-env=EDITOR "$0" "$@"
@@ -98,7 +99,7 @@ lib.mkIf (s.enable && t.enable) {
     STORYBOOK_LIBRARY = publicDir;
     STORYBOOK_URL = urlPath;
     STORYBOOK_BOOKS = builtins.toJSON (builtins.attrNames s.books);
-    STORYBOOK_LLM_MODEL = llm.model;
+    STORYBOOK_LLM_MODEL = engine.model;
     STORYBOOK_LAPTOP_URL = if laptop != null then laptop.url else "";
     # New accounts get the tutor and Story Time in the sidebar.
     DEFAULT_PINNED_MODELS = "tutor,${pipeId}";

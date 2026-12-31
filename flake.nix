@@ -9,18 +9,19 @@
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
+    # The desktop (XMonad, Xmobar, Rofi, Ghostty...) and coding-agent CLIs
+    # (goose, crush...), shared by llama and the laptop. Pull in changes with
+    # `nix flake update desktop-config`. No `follows`: its llm-agents input
+    # only hits numtide's binary cache with its own pinned nixpkgs. Bump just
+    # the agents with `nix flake update desktop-config/llm-agents`.
+    desktop-config.url = "github:SamAltmaniac/desktop-config";
+
     # llama.cpp master: Qwen4 (arch "qwen4exp") support is newer than the
     # nixpkgs llama-cpp package. Bump with `nix flake update llama-cpp`.
     llama-cpp = {
       url = "github:ggml-org/llama.cpp";
       inputs.nixpkgs.follows = "nixpkgs";
     };
-
-    # Coding-agent CLIs (goose, crush, ...). No `follows`: it is built and
-    # cached against its own pinned nixpkgs-unstable, and following our
-    # stable nixpkgs would miss the binary cache (and can break).
-    # Bump with `nix flake update llm-agents`.
-    llm-agents.url = "github:numtide/llm-agents.nix";
   };
 
   outputs =
@@ -28,6 +29,7 @@
     let
       system = "x86_64-linux";
       settings = import ./settings.nix;
+      laptopSettings = import ./hosts/laptop/settings.nix;
       specialArgs = { inherit inputs settings; };
     in
     {
@@ -38,6 +40,21 @@
         modules = [
           disko.nixosModules.disko
           ./hosts/llama
+        ];
+      };
+
+      # The coding laptop (Dell Precision 5680, RTX 2000 Ada): llama's
+      # desktop and shell on Intel graphics with NVIDIA PRIME offload. Named
+      # by its hostName ("laptop"); see docs/laptop.md.
+      nixosConfigurations.${laptopSettings.hostName} = nixpkgs.lib.nixosSystem {
+        inherit system;
+        specialArgs = {
+          inherit inputs;
+          settings = laptopSettings;
+        };
+        modules = [
+          disko.nixosModules.disko
+          ./hosts/laptop
         ];
       };
 

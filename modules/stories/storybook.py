@@ -336,7 +336,7 @@ def llm_json(system, user):
     try:
         r = http_json(f"{CFG['llmUrl']}/chat/completions", payload, headers, timeout=600)
     except urllib.error.URLError as e:
-        die(f"llama-server isn't answering ({e}). Is it running? systemctl status llama-server")
+        die(f"The LLM at {CFG['llmUrl']} isn't answering ({e}). Is it running? systemctl status basalt llama-server")
     content = r["choices"][0]["message"]["content"]
     content = re.sub(r"^```(json)?|```$", "", content.strip()).strip()
     return json.loads(content)
@@ -449,14 +449,14 @@ def save_picture(raw, path):
 
 
 class LocalPainter:
-    """stable-diffusion.cpp's sd-server with FLUX.2 [klein] 4B, while llama-server is stopped."""
+    """stable-diffusion.cpp's sd-server with FLUX.2 [klein] 4B, while the LLM engine is stopped."""
 
     def __init__(self, logfile):
         self.loc = CFG["images"]["local"]
         self.port = 1235
         self.logfile = logfile
         self.proc = None
-        self.llm_was_running = False
+        self.stopped = []  # engines to start again afterwards
 
     def weights(self):
         mdir = Path(CFG["imageModelDir"])
@@ -472,11 +472,12 @@ class LocalPainter:
 
     def __enter__(self):
         w = self.weights()
-        self.llm_was_running = subprocess.run(
-            ["systemctl", "is-active", "--quiet", "llama-server"]).returncode == 0
-        if self.llm_was_running:
-            say("Stopping llama-server to free the GPU (the tutor is off until painting ends)...")
-            subprocess.run(["systemctl", "stop", "llama-server"], check=True)
+        # Whichever engine is up (never both, but a stop of one is harmless).
+        for unit in ("basalt", "llama-server"):
+            if subprocess.run(["systemctl", "is-active", "--quiet", unit]).returncode == 0:
+                say(f"Stopping {unit} to free the GPU (the tutor is off until painting ends)...")
+                subprocess.run(["systemctl", "stop", unit], check=True)
+                self.stopped.append(unit)
         env = dict(os.environ, CUDA_DEVICE_ORDER="PCI_BUS_ID", CUDA_VISIBLE_DEVICES=str(self.loc["gpu"]))
         args = [CFG["sdServer"],
                 "--listen-ip", "127.0.0.1", "--listen-port", str(self.port),
@@ -514,10 +515,10 @@ class LocalPainter:
                 self.proc.wait(30)
             except subprocess.TimeoutExpired:
                 self.proc.kill()
-        if self.llm_was_running:
-            say("Starting llama-server again...")
-            subprocess.run(["systemctl", "start", "--no-block", "llama-server"])
-            self.llm_was_running = False
+        for unit in self.stopped:
+            say(f"Starting {unit} again...")
+            subprocess.run(["systemctl", "start", "--no-block", unit])
+        self.stopped = []
 
 
 class CloudPainter:
@@ -748,7 +749,7 @@ def main():
     p.add_argument("--force", action="store_true", help="download again, losing your edits")
     p = sub.add_parser("edit", help="edit the pages in $EDITOR")
     p.add_argument("name")
-    p = sub.add_parser("plan", help="characters and a picture description per page (needs llama-server)")
+    p = sub.add_parser("plan", help="characters and a picture description per page (needs the LLM running)")
     p.add_argument("name")
     p.add_argument("--all", action="store_true", help="redo every page, not just changed ones")
     p.add_argument("--cast", action="store_true", help="also re-read the characters if the text changed")

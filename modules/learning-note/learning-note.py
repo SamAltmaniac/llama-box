@@ -38,6 +38,7 @@ import re
 import sqlite3
 import sys
 import tempfile
+import urllib.error
 import urllib.request
 from collections import Counter, defaultdict
 from datetime import date, datetime, time, timedelta
@@ -590,20 +591,37 @@ def llm(system, user):
     if LLM_KEY_FILE and os.path.exists(LLM_KEY_FILE):
         key = next((l.strip() for l in Path(LLM_KEY_FILE).read_text().splitlines()
                     if l.strip() and not l.startswith("#")), "")
-    body = json.dumps({
+    payload = {
         "model": LLM_MODEL,
         "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
         "temperature": 0.2,
         "response_format": {"type": "json_object"},
         "chat_template_kwargs": {"enable_thinking": False},
-    }).encode()
-    req = urllib.request.Request(f"{LLM_URL}/chat/completions", data=body,
-                                 headers={"Content-Type": "application/json"})
-    if key:
-        req.add_header("Authorization", f"Bearer {key}")
-    with urllib.request.urlopen(req, timeout=600) as r:
-        out = json.loads(r.read())["choices"][0]["message"]["content"]
+    }
+
+    def ask(payload):
+        req = urllib.request.Request(f"{LLM_URL}/chat/completions", data=json.dumps(payload).encode(),
+                                     headers={"Content-Type": "application/json"})
+        if key:
+            req.add_header("Authorization", f"Bearer {key}")
+        with urllib.request.urlopen(req, timeout=600) as r:
+            return json.loads(r.read())["choices"][0]["message"]["content"]
+
+    try:
+        out = ask(payload)
+    except urllib.error.HTTPError as e:
+        if e.code not in (400, 422):
+            raise
+        # An engine that doesn't take the JSON mode or template options
+        # (they differ between llama-server and Basalt): plain request; the
+        # prompt asks for JSON anyway.
+        for k in ("response_format", "chat_template_kwargs"):
+            payload.pop(k)
+        out = ask(payload)
+    out = re.sub(r"<think>.*?</think>", "", out or "", flags=re.S)
     out = re.sub(r"^```(json)?|```$", "", out.strip()).strip()
+    if not out.startswith("{") and "{" in out:  # some words around the JSON
+        out = out[out.index("{"):out.rindex("}") + 1]
     return json.loads(out)
 
 

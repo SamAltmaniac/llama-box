@@ -22,7 +22,7 @@ let
   n = settings.learningNote or { enable = false; };
   t = settings.tutor or { enable = false; };
   cc = settings.clockCalendar or { enable = false; };
-  llm = settings.llm;
+  engine = import ../engine.nix { inherit lib settings; }; # Basalt or llama-server
   cfg = config.services.learning-note;
 
   pipeId = "weekly-note";
@@ -40,8 +40,8 @@ let
     JOURNAL_DIR = "${webuiData}/journal"; # modules/journal
     STORY_LIBRARY = "/var/lib/storybook/public"; # modules/stories
     STORY_URL = "/stories";
-    LLM_URL = "http://127.0.0.1:${toString llm.port}/v1";
-    LLM_MODEL = llm.model; # llama-server runs with --alias <model name>
+    LLM_URL = "http://127.0.0.1:${toString engine.port}/v1";
+    LLM_MODEL = engine.model;
     LLM_KEY_FILE = if settings.remote.apiKeyFile != null then settings.remote.apiKeyFile else "";
     BEDTIME = n.bedtime or "18:30,19:00";
     TUTOR_ID = "tutor";
@@ -62,7 +62,7 @@ let
 
   service = args: {
     description = "Weekly learning note for the parent";
-    after = [ "open-webui.service" "llama-server.service" ];
+    after = [ "open-webui.service" engine.unit ];
     serviceConfig = {
       Type = "oneshot";
       ExecStart = "${learning-note}/bin/learning-note make ${args}";
@@ -142,7 +142,7 @@ in
       LEARNING_NOTE_NAME = n.name or "Weekly Note";
       LEARNING_NOTE_PIPE_FILE = "${./note-pipe.py}";
       LEARNING_NOTE_DIR = copyDir;
-      LEARNING_NOTE_LLM_MODEL = llm.model;
+      LEARNING_NOTE_LLM_MODEL = engine.model;
     };
 
     systemd.services.open-webui = {

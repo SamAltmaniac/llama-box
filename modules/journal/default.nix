@@ -13,7 +13,7 @@
 let
   j = settings.journal or { enable = false; };
   t = settings.tutor;
-  llm = settings.llm;
+  engine = import ../engine.nix { inherit lib settings; };
 
   journalDir = "${config.services.open-webui.stateDir}/data/journal";
 
@@ -39,7 +39,7 @@ lib.mkIf (j.enable && t.enable) {
     JOURNAL_DIR = journalDir;
     JOURNAL_DAYS_BACK = toString j.daysBack;
     JOURNAL_SUGGESTIONS = builtins.toJSON j.suggestions;
-    JOURNAL_LLM_MODEL = llm.model; # llama-server runs with --alias <model name>
+    JOURNAL_LLM_MODEL = engine.model;
   };
 
   systemd.services.open-webui = {

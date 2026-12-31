@@ -18,7 +18,8 @@ in
     ../../modules/journal
     ../../modules/clock-calendar
     ../../modules/learning-note
-    ../../modules/agents.nix
+    ../../modules/opencode.nix
+    ../../modules/basalt
   ];
 
   networking.hostName = settings.hostName;
@@ -68,7 +69,7 @@ in
     wantedBy = [ "multi-user.target" ];
     after = [ "nvidia-persistenced.service" ];
     wants = [ "nvidia-persistenced.service" ];
-    before = [ "llama-server.service" ];
+    before = [ "llama-server.service" "basalt.service" ];
     serviceConfig = {
       Type = "oneshot";
       RemainAfterExit = true;

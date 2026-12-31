@@ -228,8 +228,15 @@ class FakeLLM(BaseHTTPRequestHandler):
     def log_message(self, *a):
         pass
 
+    strict = False  # like an engine that rejects JSON mode
+
     def do_POST(self):
         body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        if FakeLLM.strict and "response_format" in body:
+            self.send_response(400)
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return
         FakeLLM.seen = body
         out = json.dumps({"choices": [{"message": {"content": json.dumps(FakeLLM.reply)}}]}).encode()
         self.send_response(200)
@@ -327,6 +334,11 @@ def main():
     assert "Ask her how bees make honey." in md2 and "Bad one" not in md2
     assert FakeLLM.seen["response_format"] == {"type": "json_object"}
     assert "Pip" in json.dumps(FakeLLM.seen)  # the model sees facts (on this box only)
+    # An engine without JSON mode: asked again without it.
+    FakeLLM.strict = True
+    md2b, _, _ = run(feed, port, "notes2b")
+    assert "A busy week" in md2b and "response_format" not in FakeLLM.seen
+    FakeLLM.strict = False
     # ...and dropped when it makes up a number.
     FakeLLM.reply = {"summary": "She did 4711 sums!", "topics": [], "chat_ideas": []}
     md3, _, err = run(feed, port, "notes3")
