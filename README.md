@@ -541,7 +541,7 @@ To add a model, copy a profile:
 
 ### Models and switching
 
-`settings.basalt.models` lists the packs. `basalt-fetch` downloads any that are missing into `<llm.modelDir>/basalt/`, one after another (216 GB for all six). One Basalt server holds all of them behind its router, with one model loaded at a time:
+`settings.basalt.models` lists the packs. `basalt-fetch` downloads any that are missing into `<llm.modelDir>/basalt/`, one after another (235 GB for all seven). One Basalt server holds all of them behind its router, with one model loaded at a time:
 
 | Alias | Model | Pack | Cards |
 |---|---|---|---|
@@ -549,6 +549,7 @@ To add a model, copy a profile:
 | `flash-next-basalt` | Qwen3.8-Flash-Next 177B, UD-IQ1_S | 70.4 GB | 5070 + 5060 Ti peer; experts that don't fit come from RAM and the array |
 | `inkling-2-mini-basalt` | Inkling 2 Mini, NVFP4-MX8 | 19.6 GB | 5070 + 5060 Ti peer |
 | `mistral-5-nano-basalt` | Mistral 5 Nano Preview 95B, MXFP4 | 59.2 GB | 5070 + 5060 Ti peer; the rest in RAM, the coldest experts from the array ([details](#mistral-5-nano-will-it-fit)) |
+| `muse-glimmer-1.5-basalt` | Muse Glimmer 1.5 30B (dense), NVFP4 + DFlash 2 drafter | 19.3 GB | layers split over 5070 + 5060 Ti; reads images and video |
 | `gemma-4-26b-basalt` | Gemma 4 26B-A4B | 18.4 GB | 5060 Ti alone, some experts in RAM |
 | `gemma-4-12b-basalt` | Gemma 4 12B | 14.4 GB | 5060 Ti alone |
 
