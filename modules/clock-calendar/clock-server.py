@@ -3,6 +3,9 @@
   GET /                 the app (static files from WEB_DIR)
   GET /config.json      settings from Nix, plus private events (see below)
   GET /speak?text=...   that sentence as MP3 in the tutor's Kokoro voice
+  POST /progress        one game question's result, appended as a JSON line
+                        to PROGRESS_FILE for the parent's weekly note
+                        (modules/learning-note)
 
 Every sentence the app speaks is written by the app's own code (lessons pick
 the time or date and check her answer themselves; no language model is
@@ -17,6 +20,7 @@ Behind `tailscale serve --set-path /clock`; works whether or not the
 /clock prefix is passed through.
 """
 
+import datetime
 import hashlib
 import json
 import logging
@@ -38,6 +42,8 @@ WEB_DIR = os.path.realpath(os.environ["WEB_DIR"])
 CONFIG_FILE = os.environ["CONFIG_FILE"]
 PRIVATE_EVENTS = os.environ.get("PRIVATE_EVENTS", "/var/lib/clock-calendar/events.json")
 CACHE_DIR = os.environ.get("CACHE_DIR", "/var/lib/clock-calendar/speech")
+PROGRESS_FILE = os.environ.get("PROGRESS_FILE", "/var/lib/clock-calendar/progress.jsonl")
+progress_lock = threading.Lock()
 KOKORO_URL = os.environ.get("KOKORO_URL", "http://127.0.0.1:8880/v1/audio/speech")
 VOICE = os.environ.get("KOKORO_VOICE", "af_heart")
 SPEED = float(os.environ.get("KOKORO_SPEED", "0.9"))
@@ -122,6 +128,30 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         if self.command != "HEAD":
             self.wfile.write(body)
+
+    def do_POST(self):
+        path = urllib.parse.urlsplit(self.path).path
+        if path.startswith(PREFIX + "/"):
+            path = path[len(PREFIX):]
+        if path != "/progress":
+            self.reply(404, "not found")
+            return
+        try:
+            n = int(self.headers.get("Content-Length") or 0)
+            got = json.loads(self.rfile.read(min(n, 4096)) or b"{}")
+            line = {
+                "time": datetime.datetime.now().astimezone().isoformat(timespec="seconds"),
+                "item": str(got.get("item", ""))[:80],
+                "question": " ".join(str(got.get("question", "")).split())[:200],
+                "ok": bool(got.get("ok")),
+                "first_try": bool(got.get("first_try")),
+            }
+        except (ValueError, AttributeError):
+            self.reply(400, "bad progress line")
+            return
+        with progress_lock, open(PROGRESS_FILE, "a") as f:
+            f.write(json.dumps(line, ensure_ascii=False) + "\n")
+        self.reply(204, "")
 
     def do_HEAD(self):
         self.do_GET()

@@ -615,9 +615,10 @@ function gameScreen(kind, lv) {
       if (key(queued) !== key(q)) break;
     }
     prefetch(queued.say);
-    runQuestion(q, (ok) => {
+    runQuestion(q, (ok, firstTry) => {
       if (token !== screenToken) return; // she went somewhere else
       if (ok) { got++; addStar(lv.id); }
+      record(lv, q, ok, firstTry);
       later(nextQuestion, 600);
     });
   }
@@ -639,6 +640,14 @@ function gameScreen(kind, lv) {
     say(msg);
   }
   nextQuestion();
+}
+
+// One line per game question for the parent's weekly note (modules/
+// learning-note): which game, the question, right or not. Never blocks play.
+function record(lv, q, ok, firstTry) {
+  const line = { item: lv.name, question: q.show || q.say, ok, first_try: !!firstTry };
+  fetch("progress", { method: "POST", headers: { "Content-Type": "application/json" },
+                      body: JSON.stringify(line) }).catch(() => {});
 }
 
 // Shows a question, checks answers. First miss: a hint. Second miss: the
@@ -671,7 +680,7 @@ function runQuestion(q, done) {
       feedback.replaceChildren(...rich("⭐ " + text));
       await (q.reveal && q.reveal(false));
       await say(text);
-      done(true);
+      done(true, misses === 0);
       return;
     }
     misses++;
