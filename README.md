@@ -522,9 +522,9 @@ The "in RAM" sizes depend on how much VRAM the desktop is using when llama-serve
 To switch, edit the `model` line, then:
 ```sh
 nixos-rebuild switch --flake .#llama --sudo
-journalctl -fu llama-model-fetch    # first use only: downloads into /opt/models/<profile>/
+journalctl -fu llama-model-fetch    # first use only: downloads into /models/<profile>/
 ```
-llama-server starts by itself when the download finishes. Models already downloaded stay on disk, so switching back is instant. Delete `/opt/models/<profile>` to free space.
+llama-server starts by itself when the download finishes. Models already downloaded stay on disk, so switching back is instant. Delete `/models/<profile>` to free space.
 
 To add a model, copy a profile:
 - `repo`: the Hugging Face repo.

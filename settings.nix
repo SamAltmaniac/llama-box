@@ -30,7 +30,9 @@
   };
 
   llm = {
-    modelDir = "/opt/models";
+    # llama's 4-SSD array, mounted here by the host's local config. Models read
+    # while answering (Basalt's experts and n-gram rows) need its speed.
+    modelDir = "/models";
 
     # true = mount a RAID 0 array of SATA SSDs (filesystem label "models") at
     # modelDir. Create the array once first: see README, "Model storage".
@@ -219,29 +221,20 @@
       #   };
       # }
       {
-        # Qwen3.8-Flash-Next 177B (6B active), Unsloth UD-IQ1_S: 70.4 GB.
-        # ~28 GB on the cards, hot experts in RAM, the rest read from the
-        # array. Larger packs: UD-IQ2_XS 79.9 GB, UD-IQ3_XXS 87.6 GB.
-        alias = "flash-next-basalt";
-        repo = "jesdga/Qwen3.8-Flash-Next-Basalt";
-        file = "Qwen3.8-FN-UD-IQ1_S.basalt";
+        # Muse Glimmer 1.5 30B (dense), Meta's NVFP4 release with its DFlash 2
+        # drafter: 19.3 GB, too big for one card. "split" divides the layers:
+        # the 5070 (first) takes as many as it has room for, the 5060 Ti the
+        # rest, and only activations cross the x1 link. Nothing in RAM but
+        # the image and video reader (`vision`). Needs Basalt 0.10.0 or newer.
+        alias = "muse-glimmer-1.5-basalt";
+        repo = "jesdga/Muse-Glimmer-1.5-Basalt";
+        file = "Muse-Glimmer-1.5-30B-NVFP4.basalt";
         settings = {
           gpu = "1,0";
-          gpu-mode = "peer";
-          max-context = 65536;
+          gpu-mode = "split";
+          max-context = 131072;
           kv = "int8";
-        };
-      }
-      {
-        # Inkling 2 Mini, NVFP4-MX8: 19.6 GB, fits on the two cards
-        # (Inkling takes 2 cards at most).
-        alias = "inkling-2-mini-basalt";
-        repo = "jesdga/Inkling-2-Mini-Basalt";
-        file = "Inkling-2-Mini-NVFP4-MX8.basalt";
-        settings = {
-          gpu = "1,0";
-          gpu-mode = "peer";
-          max-context = 65536;
+          vision = "dynamic";
         };
       }
       {
@@ -264,20 +257,15 @@
         };
       }
       {
-        # Muse Glimmer 1.5 30B (dense), Meta's NVFP4 release with its DFlash 2
-        # drafter: 19.3 GB, too big for one card. "split" divides the layers:
-        # the 5070 (first) takes as many as it has room for, the 5060 Ti the
-        # rest, and only activations cross the x1 link. Nothing in RAM but
-        # the image and video reader (`vision`). Needs Basalt 0.10.0 or newer.
-        alias = "muse-glimmer-1.5-basalt";
-        repo = "jesdga/Muse-Glimmer-1.5-Basalt";
-        file = "Muse-Glimmer-1.5-30B-NVFP4.basalt";
+        # Inkling 2 Mini, NVFP4-MX8: 19.6 GB, fits on the two cards
+        # (Inkling takes 2 cards at most).
+        alias = "inkling-2-mini-basalt";
+        repo = "jesdga/Inkling-2-Mini-Basalt";
+        file = "Inkling-2-Mini-NVFP4-MX8.basalt";
         settings = {
           gpu = "1,0";
-          gpu-mode = "split";
-          max-context = 131072;
-          kv = "int8";
-          vision = "dynamic";
+          gpu-mode = "peer";
+          max-context = 65536;
         };
       }
       {
@@ -299,6 +287,20 @@
         settings = {
           gpu = "0";
           max-context = 65536;
+        };
+      }
+      {
+        # Qwen3.8-Flash-Next 177B (6B active), Unsloth UD-IQ1_S: 70.4 GB.
+        # ~28 GB on the cards, hot experts in RAM, the rest read from the
+        # array. Larger packs: UD-IQ2_XS 79.9 GB, UD-IQ3_XXS 87.6 GB.
+        alias = "flash-next-basalt";
+        repo = "jesdga/Qwen3.8-Flash-Next-Basalt";
+        file = "Qwen3.8-FN-UD-IQ1_S.basalt";
+        settings = {
+          gpu = "1,0";
+          gpu-mode = "peer";
+          max-context = 65536;
+          kv = "int8";
         };
       }
     ];
