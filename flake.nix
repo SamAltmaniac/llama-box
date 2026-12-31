@@ -10,7 +10,7 @@
     };
 
     # The desktop (XMonad, Xmobar, Rofi, Ghostty...) and coding-agent CLIs
-    # (goose, crush), shared by llama and the laptop. Pull in changes with
+    # (goose, crush...), shared by llama and the laptop. Pull in changes with
     # `nix flake update desktop-config`. No `follows`: its llm-agents input
     # only hits numtide's binary cache with its own pinned nixpkgs. Bump just
     # the agents with `nix flake update desktop-config/llm-agents`.
