@@ -557,7 +557,7 @@ To add a model, copy a profile:
 | Public address (`remote.expose`) | not served (502) | llama-server |
 
 - `sudo systemctl start llama-server` still swaps to llama-server for a while, but the tutor and the other apps don't follow: they are off until `sudo systemctl start basalt`, a reboot or the next rebuild.
-- Basalt needs the first model's pack on disk. Before the first rebuild with this setting, check with `ls -lh /models/basalt/Qwen4-35B-A3B-NVFP4.basalt`.
+- Basalt needs the first model's pack on disk. Before the first rebuild with this setting, check with `ls -lh /opt/models/basalt/Qwen4-35B-A3B-NVFP4.basalt`.
 - If someone loads another model in Basalt, the tutor's next question swaps back to its own model first (1 to 2 minutes).
 - Basalt accepts only the **first** key in `/var/lib/llama-secrets/api-keys`. Clients using another line get 401.
 
