@@ -12,6 +12,7 @@
 let
   mt = settings.maths or { enable = false; };
   t = settings.tutor;
+  engine = import ../engine.nix { inherit lib settings; };
   pipeId = "maths";
 
   owui = config.services.open-webui.package;
@@ -28,7 +29,7 @@ lib.mkIf (mt.enable && t.enable) {
     MATHS_NAME = mt.name;
     MATHS_PIPE_FILE = "${./maths-time.py}";
     MATHS_START_LEVEL = toString mt.startLevel;
-    MATHS_LLM_MODEL = settings.llm.model; # llama-server runs with --alias <model name>
+    MATHS_LLM_MODEL = engine.model;
   };
 
   systemd.services.open-webui = {

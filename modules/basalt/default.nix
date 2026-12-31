@@ -1,4 +1,4 @@
-# Basalt: a second engine beside llama-server (settings.basalt, README "Basalt").
+# Basalt: the default engine, beside llama-server (settings.basalt, README "Basalt").
 #
 # One Basalt server holds several models behind its router: a request's
 # `model` field picks one, and the server swaps engines on the fly (one
@@ -9,6 +9,8 @@
 # units conflict, and starting one stops the other.
 #   sudo systemctl start basalt          # stops llama-server
 #   sudo systemctl start llama-server    # stops basalt
+# settings.basalt.autostart picks which one starts at boot and which one the
+# tutor and the other apps talk to (modules/engine.nix).
 #
 # basalt-fetch downloads each pack in settings.basalt.models that isn't on
 # disk yet into <llm.modelDir>/basalt/, one after another. The server only

@@ -28,7 +28,7 @@ which saves a lot of battery. Run one program on it with
 ## The bar
 
 From the left: workspaces and window title, then `llama` (green when
-llama-server on llama answers over Tailscale), GPU, CPU, temperature, memory,
+Basalt on llama answers over Tailscale), GPU, CPU, temperature, memory,
 volume, brightness, Wi-Fi (click it for `nmtui`), battery, weather, date, and
 `⏻`. Click `⏻` (or press Super+Shift+Escape) for lock, log out, suspend,
 reboot or shut down. The last three ask again first.

@@ -68,7 +68,7 @@ in
     wantedBy = [ "multi-user.target" ];
     after = [ "nvidia-persistenced.service" ];
     wants = [ "nvidia-persistenced.service" ];
-    before = [ "llama-server.service" ];
+    before = [ "llama-server.service" "basalt.service" ];
     serviceConfig = {
       Type = "oneshot";
       RemainAfterExit = true;

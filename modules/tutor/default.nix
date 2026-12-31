@@ -1,4 +1,4 @@
-# Learning buddy for a child: Open WebUI in front of llama-server, with a
+# Learning buddy for a child: Open WebUI in front of the local LLM, with a
 # locked "tutor" preset, spoken answers and speech input, all on this box.
 #
 #   Open WebUI    127.0.0.1:8090, published tailnet-only over HTTPS on
@@ -15,11 +15,13 @@
 let
   t = settings.tutor;
   llm = settings.llm;
+  engine = import ../engine.nix { inherit lib settings; };
   basalt = settings.basalt or { enable = false; };
 
-  # Model sources: llama-server, plus Basalt when it is on. Basalt's models
-  # have no entry in Open WebUI's database, and Open WebUI shows such models
-  # to admin accounts only, so a child's account still only gets the tutor.
+  # Model sources: llama-server, plus Basalt when it is on. The tutor runs on
+  # the default engine's model (modules/engine.nix). The other models have no
+  # entry in Open WebUI's database, and Open WebUI shows such models to admin
+  # accounts only, so a child's account still only gets the tutor.
   # Only one engine runs at a time; the other source's models are simply
   # missing from the list until it is started.
   apiBases = [ "http://127.0.0.1:${toString llm.port}/v1" ]
@@ -44,7 +46,10 @@ let
   preset = {
     id = "tutor";
     name = t.presetName;
-    baseModel = llm.model; # llama-server runs with --alias <model name>
+    baseModel = engine.model;
+    # The tutor's base model is hidden and carries her prompt. On Basalt that
+    # is also the model you chat with yourself, so admins get a plain entry.
+    plainChat = engine.isBasalt;
     description = "Answers questions with examples, and asks what to find out next.";
     voice = t.voice;
     # settings.tutor.thinking: reason before answering (slower, more
@@ -75,7 +80,7 @@ let
       echo "WEBUI_SECRET_KEY=$(cat ${secretsDir}/webui-secret-key)"
       # One key per entry of OPENAI_API_BASE_URLS (Basalt uses the same key file).
       echo "OPENAI_API_KEYS=${lib.concatMapStringsSep ";" (_: "$key") apiBases}"
-      # Read by the diary, Story Time and Maths Time, which talk to llama-server.
+      # Read by the diary, Story Time and Maths Time, which talk to the default engine.
       echo "OPENAI_API_KEY=$key"
     } > ${envFile}.tmp
     mv ${envFile}.tmp ${envFile}
@@ -117,8 +122,8 @@ lib.mkIf t.enable {
       ENABLE_OLLAMA_API = "False";
       OPENAI_API_BASE_URLS = lib.concatStringsSep ";" apiBases;
       # Open WebUI uses the list above; the diary, Story Time and Maths Time
-      # read this one, so they stay on llama-server.
-      OPENAI_API_BASE_URL = lib.head apiBases;
+      # read this one: the default engine.
+      OPENAI_API_BASE_URL = "http://127.0.0.1:${toString engine.port}/v1";
       DEFAULT_MODELS = preset.id;
 
       # Background tasks run on the base model without the tutor's rules, so
@@ -202,7 +207,7 @@ lib.mkIf t.enable {
     serviceConfig = {
       # "-": a failed sync must never keep the web UI down.
       ExecStartPre = [ "-${owuiPython}/bin/python ${./sync-preset.py}" ];
-      CPUWeight = 50; # Whisper shares the CPU with llama-server's RAM experts
+      CPUWeight = 50; # Whisper shares the CPU with the experts the LLM keeps in RAM
     };
   };
 

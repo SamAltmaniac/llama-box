@@ -32,6 +32,7 @@ flake.nix               inputs: nixpkgs 26.11, disko, llama.cpp, desktop-config
 settings.nix            ← everything machine-specific; edit this
 hosts/llama/            boot, NVIDIA driver, GPU power caps, network, users
 modules/llama-server.nix  model download + llama-server unit
+modules/engine.nix        which engine the tutor and other apps use (Basalt or llama-server)
 modules/desktop/        passes settings to the desktop repo (github.com/SamAltmaniac/desktop-config), which also installs the coding-agent CLIs; shared by llama and laptop
 modules/remote-access.nix  Tailscale + Funnel/serve for llama-server and Grafana
 modules/monitoring/     Prometheus, GPU/node exporters, Grafana + dashboard
@@ -193,6 +194,8 @@ curl -H "Authorization: Bearer $(sudo sed -n 2p /var/lib/llama-secrets/api-keys)
 
 Web UI: `http://llama:8080`.
 
+These checks are for llama-server. Basalt is the default engine and starts at boot instead ([Basalt](#basalt-the-default-engine)); run `sudo systemctl start llama-server` first to try them.
+
 ## Remote access (Tailscale)
 
 The chat UI and the OpenAI-compatible API can be reached from anywhere over HTTPS at `https://llama.<your-tailnet>.ts.net`, via Tailscale, with no router ports opened. Settings in `settings.nix` → `remote`:
@@ -202,6 +205,8 @@ The chat UI and the OpenAI-compatible API can be reached from anywhere over HTTP
 | `"funnel"` (default) | **anyone on the internet**. The API key is what protects it. |
 | `"tailnet"` | only devices signed in to your Tailscale account |
 | `null` | nothing exposed. Tailscale still runs for SSH and the like. |
+
+**This publishes llama-server only.** Basalt, the default engine, is not on this address, so the address answers 502 while Basalt runs. Reach Basalt at `http://llama:8081` from the LAN or from any device signed in to your Tailscale account.
 
 **Authentication** is llama-server's built-in API key:
 - Every API route needs it. Only `/health` and the web UI's static files are public.
@@ -234,7 +239,7 @@ For Funnel, the Tailscale admin console has to allow it, and HTTPS certificates 
 
 ## Monitoring dashboard
 
-Grafana shows each card's temperature, power, VRAM, utilisation, fan, clocks, power limit and P-state. It also shows llama-server tokens/s and requests, host CPU, CPU temperature, RAM and disk, and whether llama-server is up.
+Grafana shows each card's temperature, power, VRAM, utilisation, fan, clocks, power limit and P-state. It also shows tokens/s and requests for whichever engine is running (Basalt or llama-server), host CPU, CPU temperature, RAM and disk, and whether an engine is up.
 
 | Where | URL |
 |---|---|
@@ -250,7 +255,7 @@ You can change it in Grafana afterwards. It's only used to create the account on
 **How it's wired**
 - `prometheus-nvidia-gpu-exporter` reports both cards.
 - The node exporter covers CPU, RAM, disk, CPU temperature and systemd unit states.
-- llama-server runs with `--metrics`. Prometheus scrapes it with its own key, `/var/lib/llama-secrets/metrics-key`, which is also added to the server's key list.
+- llama-server runs with `--metrics`. Prometheus scrapes it with its own key, `/var/lib/llama-secrets/metrics-key`, which is also added to the server's key list. Basalt takes only one key, the first in the file; `llama-api-key-init` copies it to `first-key` beside it for Prometheus. After changing the first key, run `sudo systemctl restart llama-api-key-init`.
 - Prometheus keeps 30 days of 5-second samples, on `127.0.0.1:9090` only.
 - The dashboard is generated from `modules/monitoring/dashboard.nix` and provisioned read-only. Change it in the repo, or use *Save as* in Grafana for your own copy.
 
@@ -258,14 +263,14 @@ The Prometheus scrape and Grafana ports are LAN/localhost only. Only Grafana's l
 
 ## Tutor (a learning buddy for a child)
 
-Open WebUI in front of llama-server, set up for a five-year-old: one locked model, the **Learning Buddy**, that answers with examples, ends every answer with three things to find out next, and keeps to child-appropriate topics. She can talk to it and it talks back. Speech never leaves the box:
+Open WebUI in front of the local LLM, set up for a five-year-old: one locked model, the **Learning Buddy**, that answers with examples, ends every answer with three things to find out next, and keeps to child-appropriate topics. She can talk to it and it talks back. Speech never leaves the box:
 
 | | What | Where it runs |
 |---|---|---|
 | Chat | Open WebUI, `127.0.0.1:8090` | CPU, ~1 GB RAM |
 | Her voice → text | Whisper `small.en` (faster-whisper, inside Open WebUI) | CPU |
 | Answers → voice | Kokoro 82M, `127.0.0.1:8880` | CPU |
-| Thinking | llama-server, the current `llm.model` | the GPUs, as usual |
+| Thinking | the default engine: Basalt's first model (`qwen4-35b-basalt`) | the GPUs, as usual |
 
 **URL:** `https://llama.<tailnet>.ts.net:4443`, on your own Tailscale devices only. Browsers only allow the microphone over HTTPS, so there's no plain LAN address. Port 4443 is one Funnel can't publish, so it can't be made public by mistake.
 
@@ -302,14 +307,14 @@ Run step 6 again whenever you add another child's account.
 
 ### What's locked
 
-- Her account sees only the Learning Buddy. llama-server's own model is hidden from the picker and carries the same prompt, so even a `?models=` link gets the tutor.
+- Her account sees only the Learning Buddy. The model underneath is hidden from the picker and carries the same prompt, so even a `?models=` link gets the tutor.
 - She can't see or change the prompt or parameters. She can't upload files, search the web, make images, run code, use temporary (unsaved) chats, or delete chats.
 - You can read her chats: **Admin Panel** → **Users** → the **Chats** button on her row.
 - Open WebUI's settings come from `modules/tutor/default.nix` on every start (`ENABLE_PERSISTENT_CONFIG=False`). Changes made in its admin panel last until the next restart, so make lasting ones in the repo.
 
-The tutor preset is written into Open WebUI's database before each start by `modules/tutor/sync-preset.py`. It needs an admin account to own it, which is why step 6 comes after signing up. llama-server now runs with `--alias <llm.model>`, so `/v1/models` names the model `qwen4-35b` (or whichever profile you run) instead of a file path. The preset is built on that name and follows `llm.model` when you switch models.
+The tutor preset is written into Open WebUI's database before each start by `modules/tutor/sync-preset.py`. It needs an admin account to own it, which is why step 6 comes after signing up. The preset's model follows the default engine: the first entry of `settings.basalt.models` while `basalt.autostart` is true, else `llm.model`.
 
-**Limits.** A small local model will sometimes get facts wrong, so sit with her for the first sessions. Whisper and Kokoro share the CPU with any MoE experts llama-server keeps in RAM, so a long spoken answer can slow generation a little. Whisper downloads its model the first time she uses the microphone. `base.en` is faster than `small.en` if that first reply feels slow.
+**Limits.** A small local model will sometimes get facts wrong, so sit with her for the first sessions. Whisper and Kokoro share the CPU with any MoE experts the engine keeps in RAM, so a long spoken answer can slow generation a little. Whisper downloads its model the first time she uses the microphone. `base.en` is faster than `small.en` if that first reply feels slow.
 
 ## Story time (picture books in the tutor)
 
@@ -338,7 +343,7 @@ What each step does, if you'd rather go one at a time:
 |---|---|
 | `storybook add NAME` | Downloads the text, removes Gutenberg's header, footer and notes, and splits it into pages of about `wordsPerPage` words at sentence ends. |
 | `storybook edit NAME` | Opens the pages in `$EDITOR`. Cut a scary sentence, fix a title page that slipped in, merge or split pages. Later steps only redo the pages you changed. In a PDF picture book each block is one PDF page, so fix words but keep the number of blocks. A block with just `-` is shown without being read. |
-| `storybook plan NAME` | The LLM (llama-server, so it must be running) reads the book and fixes each character's look, so they're drawn the same on every page. For each page it describes one calm picture, choosing a safe moment if the page is frightening, and **marks pages for you to check** if the text is frightening, violent, about death, very sad, or has dated or unkind words. |
+| `storybook plan NAME` | The LLM (the default engine, so it must be running) reads the book and fixes each character's look, so they're drawn the same on every page. For each page it describes one calm picture, choosing a safe moment if the page is frightening, and **marks pages for you to check** if the text is frightening, violent, about death, very sad, or has dated or unkind words. |
 | `storybook paint NAME` | Paints the pages that need a picture (see below). For a PDF picture book it renders the PDF's pages instead. |
 | `storybook review NAME` | Writes a review page with every page, its picture and the planner's notes. Marked pages are highlighted. Open it on this box (`firefox /var/lib/storybook/books/NAME/review.html`), or from your own devices at the `https://llama.<tailnet>.ts.net:4445/review.html` link it prints, which lasts until you press Ctrl-C. |
 | `storybook redo NAME PAGE` | Paints one page again with a new seed. Add `--scene "..."` to describe the picture yourself. |
@@ -398,7 +403,7 @@ The helper listens on port 7655 over Tailscale only, since the laptop's firewall
 
 | Part | Where |
 |---|---|
-| `storybook` command | `modules/stories/storybook.py`. Runs as root (it reads llama-server's key and stops/starts it). Books are kept in `/var/lib/storybook/books/` |
+| `storybook` command | `modules/stories/storybook.py`. Runs as root (it reads the LLM's key and stops/starts whichever engine is running). Books are kept in `/var/lib/storybook/books/` |
 | Approved books | `/var/lib/storybook/public/NAME/` (`book.json` + `pNN.webp`), served by Tailscale at `https://llama.<tailnet>.ts.net:4443/stories/`, the tutor's own address, tailnet only |
 | Story Time reader | `modules/stories/story-time.py`, an Open WebUI pipe that `sync-stories.py` installs before every start, with the tutor's prompt plus story rules. It also pins the tutor and Story Time in her sidebar. Edit it in the repo, not in the admin panel. |
 
@@ -535,9 +540,26 @@ To add a model, copy a profile:
 - `draft` (optional): a speculative-decoding draft GGUF from the same download, passed as `--model-draft`. Put its `--spec-type` in `args`.
 - `mmproj` (optional): a vision projector GGUF from the same download, passed as `--mmproj`, so the model can read images.
 
-## Basalt (second engine)
+## Basalt (the default engine)
 
 [Basalt](https://github.com/jesdga95/basalt) is a Blackwell-only engine with its own model packs. `modules/basalt` packages its v0.10.0 Linux release and runs it as `basalt.service` on port 8081, set up in `settings.basalt`. It never runs alongside llama-server, because both need the GPUs: starting one stops the other.
+
+### Which engine is the default
+
+`settings.basalt.autostart = true` makes Basalt the default. One switch moves everything (`modules/engine.nix`):
+
+| | Basalt default (now) | llama-server default (`autostart = false`) |
+|---|---|---|
+| Starts at boot | `basalt` | `llama-server` |
+| Tutor, diary, Story Time, Maths Time, `storybook plan` | `:8081`, first model in `basalt.models` | `:8080`, `llm.model` |
+| OpenCode's default model | first model in `basalt.models` | `llm.model` |
+| Llm dot in llama's bar | Basalt | llama-server |
+| Public address (`remote.expose`) | not served (502) | llama-server |
+
+- `sudo systemctl start llama-server` still swaps to llama-server for a while, but the tutor and the other apps don't follow: they are off until `sudo systemctl start basalt`, a reboot or the next rebuild.
+- Basalt needs the first model's pack on disk. Before the first rebuild with this setting, check with `ls -lh /models/basalt/Qwen4-35B-A3B-NVFP4.basalt`.
+- If someone loads another model in Basalt, the tutor's next question swaps back to its own model first (1 to 2 minutes).
+- Basalt accepts only the **first** key in `/var/lib/llama-secrets/api-keys`. Clients using another line get 401.
 
 ### Models and switching
 
@@ -565,13 +587,13 @@ journalctl -fu basalt-fetch                     # one line per pack: have / fetc
 sudo ls -l /models/basalt/.cache/huggingface/download/   # size of the pack being fetched
 basalt doctor                                   # driver, cards, cuBLAS, Python: one line per problem
 
-sudo systemctl start basalt                     # stops llama-server
+sudo systemctl start basalt                     # already on after a boot; stops llama-server
 journalctl -fu basalt                           # load progress; ready when it says "ready"
 curl -s localhost:8081/v1/models -H "Authorization: Bearer $key"
 curl -s localhost:8081/v1/chat/completions -H "Authorization: Bearer $key" \
     -H 'Content-Type: application/json' \
     -d '{"model":"qwen4-35b-basalt","messages":[{"role":"user","content":"Explain RAID 0 in two sentences."}],"max_tokens":400}'
-# Back to llama.cpp: sudo systemctl start llama-server
+# llama.cpp for now: sudo systemctl start llama-server
 ```
 
 `$key` is the first key line of `/var/lib/llama-secrets/api-keys`. Basalt uses the same key file as llama-server.
@@ -580,10 +602,10 @@ To add a pack, copy an entry in `settings.basalt.models` and rebuild. To drop on
 
 ### Chatting with Basalt by voice (Open WebUI)
 
-The tutor's Open WebUI (`https://llama.<tailnet>.ts.net:4443/`) also lists Basalt's models when Basalt is running. Sign in with the **admin** account and pick one in the model menu. It has the tutor's speech built in: the microphone button (Whisper), the speaker under each answer, and call mode for hands-free talking. Choose your own voice under Settings → Audio.
+The tutor's Open WebUI (`https://llama.<tailnet>.ts.net:4443/`) also lists Basalt's models. Sign in with the **admin** account and pick one in the model menu. For Qwen4 pick **qwen4-35b-basalt (plain chat)**: the tutor runs on that same model, so the bare entry is hidden and carries her prompt. It has the tutor's speech built in: the microphone button (Whisper), the speaker under each answer, and call mode for hands-free talking. Choose your own voice under Settings → Audio.
 
-- Only admin accounts see Basalt's models. They have no entry in Open WebUI's database, and Open WebUI shows unregistered models to admins only, so a child's account still gets only the Learning Buddy. Don't add Basalt models in Admin → Models unless you mean to share them.
-- Only one engine runs at a time. While Basalt runs, llama-server is stopped, so the Learning Buddy can't answer, and the reverse. `sudo systemctl start llama-server` gives the tutor back.
+- Only admin accounts see Basalt's models: Open WebUI shows models that nobody was given access to only to admins, so a child's account still gets only the Learning Buddy. Don't add Basalt models in Admin → Models unless you mean to share them.
+- The tutor and your own chats share one engine, one model at a time. If you are chatting with another model, her next question waits for a swap back to Qwen4.
 - Picking a Basalt model that isn't loaded makes Basalt swap to it (1 to 2 minutes for the first answer).
 
 ### What fits where (dry run)
@@ -636,7 +658,7 @@ env CUDA_DEVICE_ORDER=PCI_BUS_ID CUDA_VISIBLE_DEVICES=0   basalt-bench --communi
 
 ### Notes
 - Keep the packs on the SSD array: `llm.modelDir` must be the array's mount point. Qwen4 reads n-gram rows from it on every token, and Flash-Next reads the experts that don't fit in RAM. Paths above assume `/models`.
-- To make Basalt the default at boot, set `basalt.autostart = true`. The tutor and other apps talk to llama-server on port 8080, so they won't use Basalt until they're pointed at it.
+- To go back to llama-server as the default, set `basalt.autostart = false` and rebuild ([what moves with it](#which-engine-is-the-default)).
 - The release is built for Ubuntu. Here its binaries are patched for NixOS, and the server runs on nixpkgs' Python with nixpkgs' package versions rather than upstream's exact pins. To update Basalt, change `version` and `hash` in `modules/basalt/package.nix`.
 
 ## Model storage (optional SATA SSD array)
