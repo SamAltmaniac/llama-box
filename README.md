@@ -660,7 +660,7 @@ The mount uses `nofail`, so the box still boots if the array is missing. The mod
 
 ## Coding agents
 
-The coding-agent CLIs (goose, crush, Antigravity, Grok, Claude Code) come with [desktop-config](https://github.com/SamAltmaniac/desktop-config#coding-agents), on llama and the laptop. The list, numtide's binary cache and how to add one are in its `agents.nix` and README. To update the agents without touching the desktop:
+The coding-agent CLIs (goose, crush, Antigravity, Grok, Claude Code, OpenCode) come with [desktop-config](https://github.com/SamAltmaniac/desktop-config#coding-agents), on llama and the laptop. The list, numtide's binary cache and how to add one are in its `agents.nix` and README. To update the agents without touching the desktop:
 
 ```fish
 nix flake update desktop-config/llm-agents
