@@ -1,10 +1,10 @@
 # Tailscale, plus exposing services over HTTPS on this node's ts.net name:
-#   llama-server (API + chat UI)  https://<host>.<tailnet>.ts.net        (port 443)
+#   Basalt (API + console)        https://<host>.<tailnet>.ts.net        (port 443)
 #   Grafana dashboard             https://<host>.<tailnet>.ts.net:8443
 #   Tutor (Open WebUI)            https://<host>.<tailnet>.ts.net:<tutor.httpsPort>
 #   Story Time pictures           the same, under /stories/ (modules/stories)
 #   Clock & Calendar              the same, under /clock/ (modules/clock-calendar)
-# llama-server and Grafana are each "funnel" (public internet), "tailnet"
+# Basalt and Grafana are each "funnel" (public internet), "tailnet"
 # (your Tailscale devices only) or null, via settings.remote.expose /
 # settings.remote.dashboard. The tutor is always tailnet-only.
 #
@@ -47,7 +47,7 @@ let
     # Start from a clean slate so the config always matches settings.nix.
     ${ts} serve reset
 
-    ${lib.optionalString (r.expose != null) (publish r.expose 443 (toString settings.llm.port))}
+    ${lib.optionalString (r.expose != null) (publish r.expose 443 (toString settings.basalt.port))}
     ${lib.optionalString (r.dashboard != null) (publish r.dashboard 8443 "3000")}
     ${lib.optionalString tutor.enable
       (publish "tailnet" tutor.httpsPort (toString config.services.open-webui.port))}
@@ -77,7 +77,7 @@ in
     }
     {
       assertion = r.expose != "funnel" || r.apiKeyFile != null;
-      message = "settings.remote.expose = \"funnel\" puts llama-server on the public internet; set settings.remote.apiKeyFile.";
+      message = "settings.remote.expose = \"funnel\" puts Basalt on the public internet; set settings.remote.apiKeyFile.";
     }
   ];
 
@@ -87,7 +87,7 @@ in
   };
 
   systemd.services.llama-tailscale-expose = lib.mkIf anything {
-    description = "Expose llama-server / Grafana / tutor via Tailscale";
+    description = "Expose Basalt / Grafana / tutor via Tailscale";
     wantedBy = [ "multi-user.target" ];
     wants = [ "tailscaled.service" "network-online.target" ];
     after = [ "tailscaled.service" "network-online.target" ];

@@ -106,7 +106,7 @@ let
 
     (stat { title = "Total GPU power"; expr = "sum(nvidia_smi_power_draw_watts)"; unit = "watt"; th = green; x = 0; y = 9; w = 8; })
     (stat { title = "Hottest GPU"; expr = "max(nvidia_smi_temperature_gpu)"; unit = "celsius"; th = tempThresholds; x = 8; y = 9; w = 8; })
-    (stat { title = "LLM engine (Basalt or llama-server)"; expr = ''max(node_systemd_unit_state{name=~"(llama-server|basalt).service",state="active"})'';
+    (stat { title = "Basalt"; expr = ''max(node_systemd_unit_state{name="basalt.service",state="active"})'';
       unit = "bool_on_off"; th = upDown; x = 16; y = 9; w = 8; })
 
     (row "GPUs: history" 13)
@@ -121,13 +121,13 @@ let
 
     (row "LLM" 46)
     (timeseries { title = "Generation speed"; legend = "{{job}} {{model_name}}";
-      expr = "rate(llamacpp:tokens_predicted_total[1m]) / rate(llamacpp:tokens_predicted_seconds_total[1m]) or rate(basalt_generation_tokens_total[1m]) / rate(basalt_decode_seconds_total[1m])";
+      expr = "rate(basalt_generation_tokens_total[1m]) / rate(basalt_decode_seconds_total[1m])";
       unit = "none"; min = 0; x = 0; y = 47; w = 8; })
     (timeseries { title = "Prompt processing speed"; legend = "{{job}} {{model_name}}";
-      expr = "rate(llamacpp:prompt_tokens_total[1m]) / rate(llamacpp:prompt_seconds_total[1m]) or rate(basalt_prompt_tokens_total[1m]) / rate(basalt_prompt_seconds_total[1m])";
+      expr = "rate(basalt_prompt_tokens_total[1m]) / rate(basalt_prompt_seconds_total[1m])";
       unit = "none"; min = 0; x = 8; y = 47; w = 8; })
     (timeseries { title = "Requests"; legend = "{{__name__}} {{model_name}}";
-      expr = "{__name__=~\"llamacpp:requests_(processing|deferred)|basalt_requests_(running|waiting)\"}";
+      expr = "{__name__=~\"basalt_requests_(running|waiting)\"}";
       unit = "none"; min = 0; x = 16; y = 47; w = 8; })
 
     (row "Host" 55)

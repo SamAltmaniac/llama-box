@@ -1,6 +1,6 @@
 # llama-box
 
-NixOS 26.11 flake for the LLM box: an **RTX 5070** that also drives the display, plus an **RTX 5060 Ti 16 GB**. Both run on NVIDIA's open driver. llama.cpp splits models across their 28 GB of VRAM and keeps whatever doesn't fit in system RAM.
+NixOS 26.11 flake for the LLM box: an **RTX 5070** that also drives the display, plus an **RTX 5060 Ti 16 GB**. Both run on NVIDIA's open driver. [Basalt](#basalt) spreads models across their 28 GB of VRAM and keeps whatever doesn't fit in system RAM or on the SSD array.
 
 ## Hardware
 
@@ -9,34 +9,33 @@ NixOS 26.11 flake for the LLM box: an **RTX 5070** that also drives the display,
 | VRAM | 12 GB, minus ~0.5–1 GB for the desktop | 16 GB |
 | Role | display + compute | compute |
 | Slot | the x16 slot, with the monitor cable | any other slot; a riser is fine |
-| Used by llama.cpp | first | second |
+| Used by Basalt | main card | peer |
 
-Both cards are Blackwell (`sm_120`). That means one driver (`production`, open modules) and one CUDA build.
+Both cards are Blackwell (`sm_120`). That means one driver (`production`, open modules), and Basalt needs it: it runs on nothing older.
 
-**Card names and order.** `nvidia-smi` numbers cards in PCI bus order, and the x16 slot often has a *higher* bus number than the other slots, so the 5070 can be index 1. llama-server runs with `CUDA_DEVICE_ORDER=PCI_BUS_ID`, so its `CUDA0`, `CUDA1`… are the same as `nvidia-smi`'s indices. `settings.llm.devices` sets the order llama.cpp uses them in (`--device`). Put the card on the fastest link first: when experts are kept in RAM, prompt processing copies them to the first card for every batch. Check which is which with:
+**Card names and order.** `nvidia-smi` numbers cards in PCI bus order, and the x16 slot often has a *higher* bus number than the other slots, so the 5070 can be index 1. Basalt runs with `CUDA_DEVICE_ORDER=PCI_BUS_ID`, so the numbers in each model's `gpu` setting (`settings.basalt.models`) are `nvidia-smi`'s. Put the card on the fastest link first: the first is the main card, which reads any experts kept in RAM. Check which is which with:
 
 ```sh
 nvidia-smi --query-gpu=index,name,pci.bus_id,pcie.link.width.current --format=csv
 ```
 
-The card with the widest link (`16` in the x16 slot; a riser shows `1`) should be first in `devices`. Use the *current* width: `pcie.link.width.max` reports what the card supports, not the slot.
+The card with the widest link (`16` in the x16 slot; a riser shows `1`) should be first in `gpu`. Use the *current* width: `pcie.link.width.max` reports what the card supports, not the slot.
 
-**How models are placed.** llama-server runs with `--fit on`. At start it measures each card's free VRAM and spreads the layers over both cards, leaving 1 GB spare on each. If the model is still too big, it keeps the MoE expert weights of some layers in RAM, where the CPU runs them.
-
-Qwen4's n-gram embedding table (`per_layer_token_embd`, roughly 13–18 GB at Q5, an estimate) stays in host RAM regardless. llama.cpp keeps input-layer tensors on the CPU and memory-maps them, so rows page in only as tokens use them, and the lookup costs almost nothing.
+**How models are placed.** Most models run in peer mode: the 5070 runs every layer, and the 5060 Ti holds the experts the 5070 has no room for and computes them in place, so only small activations cross its x1 link. Experts that fit on neither card go to RAM, then to the SSD array. Qwen4's n-gram table (about 10.7 GiB) is read from the array as it runs. `settings.basalt` sets this per model; see [Basalt](#basalt).
 
 ## Layout
 
 ```
-flake.nix               inputs: nixpkgs 26.11, disko, llama.cpp, desktop-config
+flake.nix               inputs: nixpkgs 26.11, disko, desktop-config
 settings.nix            ← everything machine-specific; edit this
 hosts/llama/            boot, NVIDIA driver, GPU power caps, network, users
-modules/llama-server.nix  model download + llama-server unit
-modules/engine.nix        which engine the tutor and other apps use (Basalt or llama-server)
+modules/basalt/         Basalt: the package, model download, and the service
+modules/engine.nix      Basalt's port and default model, for the tutor and other apps
+modules/api-key.nix     makes Basalt's API key on first boot
 modules/desktop/        passes settings to the desktop repo (github.com/SamAltmaniac/desktop-config), which also installs the coding-agent CLIs; shared by llama and laptop
-modules/remote-access.nix  Tailscale + Funnel/serve for llama-server and Grafana
+modules/remote-access.nix  Tailscale + Funnel/serve for Basalt and Grafana
 modules/monitoring/     Prometheus, GPU/node exporters, Grafana + dashboard
-modules/model-storage.nix  optional RAID 0 SATA SSD array for /opt/models
+modules/model-storage.nix  optional RAID 0 SATA SSD array for the models
 modules/tutor/          Open WebUI "Learning Buddy" for a child, with local speech
 modules/maths/          "Maths Time": a maths game next to the tutor, checked by code
 modules/journal/        "My Diary" next to the tutor, and the `diary` command
@@ -70,7 +69,7 @@ ls -l /dev/disk/by-id/           # install disk
 Edit `settings.nix`:
 - `disk`: the `/dev/disk/by-id/...` path
 - `user.sshKeys`, `user.name`
-- `llm.model`: which model to run, from the profiles in `llm.models`. The default is `qwen4-35b`. See *Switching models* below.
+- `basalt.models`: which models to download and serve. The first one is the default. See [Basalt](#basalt).
 
 Flakes only see tracked files, so run `git add -A` after editing.
 
@@ -97,22 +96,14 @@ reboot
 
 ### Build time
 
-Expect about **1–1½ hours** on a 4-core/8-thread desktop CPU. That's an estimate, not a measured run. Nothing unfree comes from the NixOS binary cache, and the custom CUDA targets mean llama.cpp is always compiled locally:
+Basalt itself is a download. What takes time is the rest: nothing unfree comes from the NixOS binary cache, so the NVIDIA kernel modules, Open WebUI (the tutor) and stable-diffusion.cpp with CUDA (Story Time's painter) are compiled here, and several GB of CUDA libraries come from NVIDIA. To get a working system sooner, set `tutor.enable = false` for the install and turn it back on afterwards.
 
-| Step | Compiled or downloaded | Rough time |
-|---|---|---|
-| llama.cpp (CUDA 13, sm_120, + web UI) | compiled: hundreds of CUDA kernel files | 40–75 min |
-| NVIDIA kernel modules (620 open) | compiled | ~5–10 min |
-| CUDA toolkit 13.x | downloaded from NVIDIA, then patched (several GB) | ~5–10 min |
-| Everything else (kernel, XMonad…) | binary cache | a few min |
-
-The model download happens separately at first boot (`llama-model-fetch`). Q5_K_XL is about 43 GB, roughly an hour at 100 Mbps.
+The models download separately after the first boot (`basalt-fetch`, 235 GB for all seven). The first, Qwen4, is 34.4 GB, roughly 45 minutes at 100 Mbps.
 
 ### Install tips
 
 - **Keep build files off the RAM disk.** The installer's `/tmp` lives in RAM, and a CUDA build tree can fill it and fail partway. `TMPDIR=/mnt/tmp` (above) puts it on the target disk.
-- **Build one derivation at a time.** The llama.cpp CUDA build already uses every core, and each nvcc process can take 1–2 GB of RAM. If Nix runs other builds alongside it, 32 GB can run out. `--max-jobs 1` builds one thing at a time, each using all cores. Use the same flag on later `nixos-rebuild` runs that rebuild llama.cpp.
-- **Optional: get a working system first.** In `hosts/llama/default.nix`, comment out `../../modules/llama-server.nix`. Install and reboot into a working system in about 20–30 minutes. Then restore them and run `nixos-rebuild switch --flake .#llama --sudo --max-jobs 1`. The long CUDA build then runs with the machine already usable, and you can resume if anything fails.
+- **Build one derivation at a time.** The stable-diffusion.cpp CUDA build already uses every core, and each nvcc process can take 1–2 GB of RAM. If Nix runs other builds alongside it, 32 GB can run out. `--max-jobs 1` builds one thing at a time, each using all cores. Use the same flag on later `nixos-rebuild` runs that rebuild it.
 
 ## 3. After first boot
 
@@ -152,7 +143,7 @@ git add -A && git commit -m "llama: local settings"   # skip if nothing changed
 # 2. Get the new commits (rebase keeps your settings commit on top)
 git pull --rebase
 
-# 3. Build and activate. --max-jobs 1 only matters if llama.cpp rebuilds.
+# 3. Build and activate. --max-jobs 1 only matters if stable-diffusion.cpp rebuilds.
 nixos-rebuild switch --flake .#llama --sudo --max-jobs 1
 
 # 4. Push your settings commit too, if this box has push access
@@ -177,42 +168,49 @@ Earlier versions of this repo ran four GTX 1070s in a microVM. To move an instal
 3. **Boot and check** (section 4). The BIOS virtualisation and IOMMU settings can stay as they are; nothing uses them now.
 4. **Tidy up.** The VM's leftover state can go: `sudo rm -rf /var/lib/microvms`. Push your settings commit if this box has push access.
 
-Updating llama.cpp to the latest master:
+### Upgrading from llama-server
 
-```sh
-nix flake update llama-cpp && nixos-rebuild switch --flake .#llama --sudo
-```
+Earlier versions also had llama.cpp's llama-server (port 8080, GGUF models). It is gone: Basalt on port 8081 is the only engine, and the public address below now leads to it.
+
+- If the pull stops on a conflict in `settings.nix` inside `llm`, keep only your `modelDir` and `modelArray` lines.
+- Clients that used `:8080` need `http://llama:8081/v1` and a Basalt model name such as `qwen4-35b-basalt`. The first key in the key file still works; any further keys don't.
+- The old GGUF models are no use to Basalt. Once it is answering, see what is there and delete the folders named after the old profiles:
+  ```fish
+  du -sh /models/*
+  sudo rm -rf /models/qwen4-35b /models/inkling-2-mini /models/gemma-4-26b /models/muse-glimmer-30b /models/muse-glimmer-1.5
+  ```
+  Keep `/models/basalt` (the packs) and `/models/storybook` (Story Time's painter).
 
 ## 4. Check it's working
 
 ```sh
-nvidia-smi                               # both cards, with llama-server using each
-systemctl status llama-model-fetch       # GGUF download (first use of a model, tens of GB)
-journalctl -fu llama-server              # the devices in use and how --fit placed the layers
-curl -H "Authorization: Bearer $(sudo sed -n 2p /var/lib/llama-secrets/api-keys)" localhost:8080/v1/models
+nvidia-smi                               # both cards, with Basalt using each
+journalctl -fu basalt-fetch              # model downloads (tens of GB each)
+journalctl -fu basalt                    # load progress; ready when it says "ready"
+curl -H "Authorization: Bearer $(sudo cat /var/lib/llama-secrets/first-key)" localhost:8081/v1/models
 ```
 
-Web UI: `http://llama:8080`.
+Console (stats, model menu, test chat): `http://llama:8081`.
 
-These checks are for llama-server. Basalt is the default engine and starts at boot instead ([Basalt](#basalt-the-default-engine)); run `sudo systemctl start llama-server` first to try them.
+On a new machine Basalt can't start until the first model has downloaded. It keeps retrying, so it comes up by itself once the pack is there.
 
 ## Remote access (Tailscale)
 
-The chat UI and the OpenAI-compatible API can be reached from anywhere over HTTPS at `https://llama.<your-tailnet>.ts.net`, via Tailscale, with no router ports opened. Settings in `settings.nix` → `remote`:
+Basalt's console and its OpenAI-compatible API can be reached from anywhere over HTTPS at `https://llama.<your-tailnet>.ts.net`, via Tailscale, with no router ports opened. Settings in `settings.nix` → `remote`:
 
 | `expose` | Who can reach it |
 |---|---|
-| `"funnel"` (default) | **anyone on the internet**. The API key is what protects it. |
-| `"tailnet"` | only devices signed in to your Tailscale account |
+| `"funnel"` | **anyone on the internet**. The API key is what protects it. |
+| `"tailnet"` (default) | only devices signed in to your Tailscale account |
 | `null` | nothing exposed. Tailscale still runs for SSH and the like. |
 
-**This publishes llama-server only.** Basalt, the default engine, is not on this address, so the address answers 502 while Basalt runs. Reach Basalt at `http://llama:8081` from the LAN or from any device signed in to your Tailscale account.
+On the LAN, and from any device signed in to your Tailscale account, `http://llama:8081` works too.
 
-**Authentication** is llama-server's built-in API key:
-- Every API route needs it. Only `/health` and the web UI's static files are public.
+**Authentication** is Basalt's built-in API key:
+- Every API route needs it. `/health`, the version, the API document and the console page without its data don't.
 - On first boot a random key is generated into `/var/lib/llama-secrets/api-keys`, on the machine and never in this repo. The same key is required on the LAN port too.
 - Read it with `sudo cat /var/lib/llama-secrets/api-keys`.
-- Add more keys one per line (e.g. one per device), then `sudo systemctl restart llama-server`.
+- Basalt takes one key: the first line that isn't a comment. To change it, edit that line, then `sudo systemctl restart llama-api-key-init opencode-llm-key basalt prometheus open-webui`.
 
 ### One-time setup
 
@@ -226,20 +224,20 @@ For Funnel, the Tailscale admin console has to allow it, and HTTPS certificates 
 
 ### Using it
 
-- **Chat UI:** open `https://llama.<tailnet>.ts.net`. Paste the key into the UI's settings (API key field).
+- **Console:** open `https://llama.<tailnet>.ts.net` and paste the key when it asks. For everyday chatting, use [Open WebUI](#chatting-with-basalt-by-voice-open-webui).
 - **API** (OpenAI-compatible):
   ```sh
   curl https://llama.<tailnet>.ts.net/v1/chat/completions \
     -H "Authorization: Bearer $LLAMA_KEY" -H "Content-Type: application/json" \
-    -d '{"messages":[{"role":"user","content":"hello"}]}'
+    -d '{"model":"qwen4-35b-basalt","messages":[{"role":"user","content":"hello"}]}'
   ```
   Coding agents and other OpenAI-compatible clients: base URL `https://llama.<tailnet>.ts.net/v1`, API key = the key.
 
-**Security notes.** With Funnel, the URL is public and discoverable through certificate-transparency logs. The 256-bit random key makes guessing impractical, but llama-server has no rate limiting or per-user accounts. If you only need it on your own devices, `"tailnet"` is the safer choice. To revoke a key, delete its line and restart `llama-server`.
+**Security notes.** With Funnel, the URL is public and discoverable through certificate-transparency logs. The 256-bit random key makes guessing impractical, but there are no per-user accounts, and whoever has the key can also load, unload and pause models. If you only need it on your own devices, `"tailnet"` is the safer choice.
 
 ## Monitoring dashboard
 
-Grafana shows each card's temperature, power, VRAM, utilisation, fan, clocks, power limit and P-state. It also shows tokens/s and requests for whichever engine is running (Basalt or llama-server), host CPU, CPU temperature, RAM and disk, and whether an engine is up.
+Grafana shows each card's temperature, power, VRAM, utilisation, fan, clocks, power limit and P-state. It also shows tokens/s and requests from Basalt, host CPU, CPU temperature, RAM and disk, and whether Basalt is up.
 
 | Where | URL |
 |---|---|
@@ -255,7 +253,7 @@ You can change it in Grafana afterwards. It's only used to create the account on
 **How it's wired**
 - `prometheus-nvidia-gpu-exporter` reports both cards.
 - The node exporter covers CPU, RAM, disk, CPU temperature and systemd unit states.
-- llama-server runs with `--metrics`. Prometheus scrapes it with its own key, `/var/lib/llama-secrets/metrics-key`, which is also added to the server's key list. Basalt takes only one key, the first in the file; `llama-api-key-init` copies it to `first-key` beside it for Prometheus. After changing the first key, run `sudo systemctl restart llama-api-key-init`.
+- Prometheus scrapes Basalt's `/metrics` with the API key, which `llama-api-key-init` copies to `first-key` beside the key file.
 - Prometheus keeps 30 days of 5-second samples, on `127.0.0.1:9090` only.
 - The dashboard is generated from `modules/monitoring/dashboard.nix` and provisioned read-only. Change it in the repo, or use *Save as* in Grafana for your own copy.
 
@@ -270,7 +268,7 @@ Open WebUI in front of the local LLM, set up for a five-year-old: one locked mod
 | Chat | Open WebUI, `127.0.0.1:8090` | CPU, ~1 GB RAM |
 | Her voice → text | Whisper `small.en` (faster-whisper, inside Open WebUI) | CPU |
 | Answers → voice | Kokoro 82M, `127.0.0.1:8880` | CPU |
-| Thinking | the default engine: Basalt's first model (`qwen4-35b-basalt`) | the GPUs, as usual |
+| Thinking | Basalt's first model (`qwen4-35b-basalt`) | the GPUs, as usual |
 
 **URL:** `https://llama.<tailnet>.ts.net:4443`, on your own Tailscale devices only. Browsers only allow the microphone over HTTPS, so there's no plain LAN address. Port 4443 is one Funnel can't publish, so it can't be made public by mistake.
 
@@ -312,7 +310,7 @@ Run step 6 again whenever you add another child's account.
 - You can read her chats: **Admin Panel** → **Users** → the **Chats** button on her row.
 - Open WebUI's settings come from `modules/tutor/default.nix` on every start (`ENABLE_PERSISTENT_CONFIG=False`). Changes made in its admin panel last until the next restart, so make lasting ones in the repo.
 
-The tutor preset is written into Open WebUI's database before each start by `modules/tutor/sync-preset.py`. It needs an admin account to own it, which is why step 6 comes after signing up. The preset's model follows the default engine: the first entry of `settings.basalt.models` while `basalt.autostart` is true, else `llm.model`.
+The tutor preset is written into Open WebUI's database before each start by `modules/tutor/sync-preset.py`. It needs an admin account to own it, which is why step 6 comes after signing up. The preset's model is the first entry of `settings.basalt.models`.
 
 **Limits.** A small local model will sometimes get facts wrong, so sit with her for the first sessions. Whisper and Kokoro share the CPU with any MoE experts the engine keeps in RAM, so a long spoken answer can slow generation a little. Whisper downloads its model the first time she uses the microphone. `base.en` is faster than `small.en` if that first reply feels slow.
 
@@ -343,7 +341,7 @@ What each step does, if you'd rather go one at a time:
 |---|---|
 | `storybook add NAME` | Downloads the text, removes Gutenberg's header, footer and notes, and splits it into pages of about `wordsPerPage` words at sentence ends. |
 | `storybook edit NAME` | Opens the pages in `$EDITOR`. Cut a scary sentence, fix a title page that slipped in, merge or split pages. Later steps only redo the pages you changed. In a PDF picture book each block is one PDF page, so fix words but keep the number of blocks. A block with just `-` is shown without being read. |
-| `storybook plan NAME` | The LLM (the default engine, so it must be running) reads the book and fixes each character's look, so they're drawn the same on every page. For each page it describes one calm picture, choosing a safe moment if the page is frightening, and **marks pages for you to check** if the text is frightening, violent, about death, very sad, or has dated or unkind words. |
+| `storybook plan NAME` | The LLM (so Basalt must be running) reads the book and fixes each character's look, so they're drawn the same on every page. For each page it describes one calm picture, choosing a safe moment if the page is frightening, and **marks pages for you to check** if the text is frightening, violent, about death, very sad, or has dated or unkind words. |
 | `storybook paint NAME` | Paints the pages that need a picture (see below). For a PDF picture book it renders the PDF's pages instead. |
 | `storybook review NAME` | Writes a review page with every page, its picture and the planner's notes. Marked pages are highlighted. Open it on this box (`firefox /var/lib/storybook/books/NAME/review.html`), or from your own devices at the `https://llama.<tailnet>.ts.net:4445/review.html` link it prints, which lasts until you press Ctrl-C. |
 | `storybook redo NAME PAGE` | Paints one page again with a new seed. Add `--scene "..."` to describe the picture yourself. |
@@ -355,8 +353,8 @@ New books show up as starter buttons in Story Time after `sudo systemctl restart
 
 `stories.images.backend` picks where pictures are painted.
 
-- **`"local"`** (default): [FLUX.2 \[klein\] 4B](https://huggingface.co/black-forest-labs/FLUX.2-klein-4B) (Apache 2.0, 4 steps) run by [stable-diffusion.cpp](https://github.com/leejet/stable-diffusion.cpp) on the 5070. Both cards are full with the LLM, so **`storybook paint` stops llama-server while it paints and starts it again afterwards**: the tutor is unavailable for those few minutes, so paint when she isn't using it. The first run downloads about 9 GB into `<llm.modelDir>/storybook/` (the 4B model in Q8_0, its Qwen3 4B text encoder and the FLUX.2 VAE). Expected speed, an estimate not yet measured on this box: about 5 to 10 seconds a picture at 1024×768, plus about a minute to load the painter and then llama-server again. So a 15-page Potter tale takes roughly 3 to 5 minutes. `paint` prints the real time per page.
-- **`"cloud"`**: any OpenAI-style `/v1/images/generations` API, set in `stories.images.cloud` (endpoint, model name). Put the key on the box, never in this repo: `sudo install -m 600 /dev/stdin /var/lib/storybook/image-api-key`, paste it, then Ctrl-D. Only the picture descriptions leave the box. llama-server keeps running. Check the provider's current model names and sizes. OpenAI's landscape size is `1536x1024`, set it in `stories.images.size`.
+- **`"local"`** (default): [FLUX.2 \[klein\] 4B](https://huggingface.co/black-forest-labs/FLUX.2-klein-4B) (Apache 2.0, 4 steps) run by [stable-diffusion.cpp](https://github.com/leejet/stable-diffusion.cpp) on the 5070. Both cards are full with the LLM, so **`storybook paint` stops Basalt while it paints and starts it again afterwards**: the tutor is unavailable for those few minutes, so paint when she isn't using it. The first run downloads about 9 GB into `<llm.modelDir>/storybook/` (the 4B model in Q8_0, its Qwen3 4B text encoder and the FLUX.2 VAE). Expected speed, an estimate not yet measured on this box: about 5 to 10 seconds a picture at 1024×768, plus about a minute to load the painter and then Basalt again. So a 15-page Potter tale takes roughly 3 to 5 minutes. `paint` prints the real time per page.
+- **`"cloud"`**: any OpenAI-style `/v1/images/generations` API, set in `stories.images.cloud` (endpoint, model name). Put the key on the box, never in this repo: `sudo install -m 600 /dev/stdin /var/lib/storybook/image-api-key`, paste it, then Ctrl-D. Only the picture descriptions leave the box. Basalt keeps running. Check the provider's current model names and sizes. OpenAI's landscape size is `1536x1024`, set it in `stories.images.size`.
 
 Every picture starts with `stories.images.style` (soft watercolour picture-book style, no text), so change the look there. The pictures are as safe as the descriptions and the model make them, and your review is the real check: nothing reaches her until you approve it.
 
@@ -403,7 +401,7 @@ The helper listens on port 7655 over Tailscale only, since the laptop's firewall
 
 | Part | Where |
 |---|---|
-| `storybook` command | `modules/stories/storybook.py`. Runs as root (it reads the LLM's key and stops/starts whichever engine is running). Books are kept in `/var/lib/storybook/books/` |
+| `storybook` command | `modules/stories/storybook.py`. Runs as root (it reads the LLM's key and stops/starts Basalt). Books are kept in `/var/lib/storybook/books/` |
 | Approved books | `/var/lib/storybook/public/NAME/` (`book.json` + `pNN.webp`), served by Tailscale at `https://llama.<tailnet>.ts.net:4443/stories/`, the tutor's own address, tailnet only |
 | Story Time reader | `modules/stories/story-time.py`, an Open WebUI pipe that `sync-stories.py` installs before every start, with the tutor's prompt plus story rules. It also pins the tutor and Story Time in her sidebar. Edit it in the repo, not in the admin panel. |
 
@@ -499,7 +497,7 @@ curl -s 'http://127.0.0.1:8095/speak?text=half%20past%20three' -o /tmp/t.mp3; an
 
 ## Desktop (local display on the 5070)
 
-XMonad, Xmobar, Rofi, Ghostty and the apps live in their own repo, [desktop-config](https://github.com/SamAltmaniac/desktop-config), used here as a flake input. Its README has the keys, what each part of the bar means, and how to try a change before pushing it. `modules/desktop/` passes it this repo's settings: `user`, `llm.port`, `sataDrives`, `weather`, and the laptop's `desktop` block.
+XMonad, Xmobar, Rofi, Ghostty and the apps live in their own repo, [desktop-config](https://github.com/SamAltmaniac/desktop-config), used here as a flake input. Its README has the keys, what each part of the bar means, and how to try a change before pushing it. `modules/desktop/` passes it this repo's settings: `user`, Basalt's address, `sataDrives`, `weather`, and the laptop's `desktop` block.
 
 To pull in changes made there:
 
@@ -510,55 +508,14 @@ sudo nixos-rebuild switch --flake .#llama   # or .#laptop
 
 The desktop on kidbook (`modules/kid-desktop/`) is separate and stays in this repo.
 
-## Switching models
+## Basalt
 
-`settings.llm.model` picks a profile from `settings.llm.models`:
+[Basalt](https://github.com/jesdga95/basalt) is the LLM engine: Blackwell only, with its own model packs. `modules/basalt` packages its v0.12.0 Linux release and runs it as `basalt.service` on port 8081, set up in `settings.basalt`. It starts at boot. The tutor, diary, Story Time, Maths Time, `storybook plan`, OpenCode and the llm dot in llama's bar all use it, with the first model in `basalt.models` as the default (`modules/engine.nix`).
 
-| Profile | Model | Type | File | Notes |
-|---|---|---|---|---|
-| `qwen4-35b` (default) | Qwen4-35B-A3B, UD-Q5_K_XL | MoE, 3B active | 43.2 GB (2 parts) | n-gram table in RAM; `--fit` keeps some experts in RAM too |
-| `inkling-2-mini` | Inkling 2 Mini, Q8_0 (ggml-org) | looped MoE, 3.4B active | 27.8 GB | strong for its size; a few GB of experts in RAM |
-| `gemma-4-26b` | Gemma 4 26B-A4B, Q8_0 | MoE, 3.8B active | 26.9 GB | a few GB of experts in RAM |
-| `muse-glimmer-30b` | Muse Glimmer 30B, UD-Q5_K_XL | **dense** 29.6B | 21.8 GB | agent-tuned; slowest; all on the GPUs |
-| `muse-glimmer-1.5` | Muse Glimmer 1.5 30B, Meta's INT4 Q4_K (+ DFlash drafter, + vision) | **dense** 30B | 15.7 + 1.9 + 1.7 GB | Dec 2026 coding/agent update; QAT 4-bit; speculative decoding; reads images; all on the GPUs |
+Good to know:
 
-The "in RAM" sizes depend on how much VRAM the desktop is using when llama-server starts. Experts in RAM cost some speed but little else. A dense model has no experts to move, so its layers would go to the CPU whole, which is much slower. That's why Muse Glimmer uses a quant that fits on the GPUs.
-
-To switch, edit the `model` line, then:
-```sh
-nixos-rebuild switch --flake .#llama --sudo
-journalctl -fu llama-model-fetch    # first use only: downloads into /models/<profile>/
-```
-llama-server starts by itself when the download finishes. Models already downloaded stay on disk, so switching back is instant. Delete `/models/<profile>` to free space.
-
-To add a model, copy a profile:
-- `repo`: the Hugging Face repo.
-- `include`: download patterns. For split GGUFs in a subfolder, use `"FOLDER/*"`.
-- `file`: the GGUF to load. For split files, use the `-00001-of-0000N` part.
-- `context`: context size for this model.
-- `args`: extra llama-server flags for this model only.
-- `draft` (optional): a speculative-decoding draft GGUF from the same download, passed as `--model-draft`. Put its `--spec-type` in `args`.
-- `mmproj` (optional): a vision projector GGUF from the same download, passed as `--mmproj`, so the model can read images.
-
-## Basalt (the default engine)
-
-[Basalt](https://github.com/jesdga95/basalt) is a Blackwell-only engine with its own model packs. `modules/basalt` packages its v0.12.0 Linux release and runs it as `basalt.service` on port 8081, set up in `settings.basalt`. It never runs alongside llama-server, because both need the GPUs: starting one stops the other.
-
-### Which engine is the default
-
-`settings.basalt.autostart = true` makes Basalt the default. One switch moves everything (`modules/engine.nix`):
-
-| | Basalt default (now) | llama-server default (`autostart = false`) |
-|---|---|---|
-| Starts at boot | `basalt` | `llama-server` |
-| Tutor, diary, Story Time, Maths Time, `storybook plan` | `:8081`, first model in `basalt.models` | `:8080`, `llm.model` |
-| OpenCode's default model | first model in `basalt.models` | `llm.model` |
-| Llm dot in llama's bar | Basalt | llama-server |
-| Public address (`remote.expose`) | not served (502) | llama-server |
-
-- `sudo systemctl start llama-server` still swaps to llama-server for a while, but the tutor and the other apps don't follow: they are off until `sudo systemctl start basalt`, a reboot or the next rebuild.
-- Basalt needs the first model's pack on disk. Before the first rebuild with this setting, check with `ls -lh /opt/models/basalt/Qwen4-35B-A3B-NVFP4.basalt`.
 - If someone loads another model in Basalt, the tutor's next question swaps back to its own model first (1 to 2 minutes).
+- Basalt needs the first model's pack on disk: check with `ls -lh /models/basalt/Qwen4-35B-A3B-NVFP4.basalt`.
 - Basalt accepts only the **first** key in `/var/lib/llama-secrets/api-keys`. Clients using another line get 401.
 
 ### Models and switching
@@ -588,16 +545,15 @@ journalctl -fu basalt-fetch                     # one line per pack: have / fetc
 sudo ls -l /models/basalt/.cache/huggingface/download/   # size of the pack being fetched
 basalt doctor                                   # driver, cards, cuBLAS, Python: one line per problem
 
-sudo systemctl start basalt                     # already on after a boot; stops llama-server
+sudo systemctl start basalt                     # already on after a boot
 journalctl -fu basalt                           # load progress; ready when it says "ready"
 curl -s localhost:8081/v1/models -H "Authorization: Bearer $key"
 curl -s localhost:8081/v1/chat/completions -H "Authorization: Bearer $key" \
     -H 'Content-Type: application/json' \
     -d '{"model":"qwen4-35b-basalt","messages":[{"role":"user","content":"Explain RAID 0 in two sentences."}],"max_tokens":400}'
-# llama.cpp for now: sudo systemctl start llama-server
 ```
 
-`$key` is the first key line of `/var/lib/llama-secrets/api-keys`. Basalt uses the same key file as llama-server.
+`$key` is the API key: `set key (sudo cat /var/lib/llama-secrets/first-key)`.
 
 Change settings in `settings.nix`, not with the console's config editor (the cogwheel): the config is written afresh every time Basalt starts, so edits made there are lost.
 
@@ -625,7 +581,7 @@ env CUDA_DEVICE_ORDER=PCI_BUS_ID basalt --model /models/basalt/Qwen4-35B-A3B-NVF
 Its experts take about 46 GiB. The two cards and 32 GB of RAM can't hold all of them, so Basalt keeps the most used ones there and reads the rest from the array while it answers. That works, but every such read slows the answer. See how much is left over before drawing conclusions from the speed:
 
 ```fish
-sudo systemctl stop basalt llama-server
+sudo systemctl stop basalt
 set pack /models/basalt/Mistral-5-Nano-Preview-MXFP4.basalt
 
 # 1. Dry run: what goes on each card and in RAM (loads nothing)
@@ -651,7 +607,7 @@ grep -rh "on SSD" ~/basalt-runs/mistral
 Basalt's own community preset makes the numbers comparable with [other people's runs](https://basaltllm.com/community/). The bench starts its own engine, so stop the server first. `CUDA_VISIBLE_DEVICES` picks the cards, main card first. `--submitter` is only a label in the result file; nothing is uploaded:
 
 ```fish
-sudo systemctl stop basalt llama-server
+sudo systemctl stop basalt
 mkdir -p ~/basalt-runs
 set pack /models/basalt/Qwen4-35B-A3B-NVFP4.basalt
 env CUDA_DEVICE_ORDER=PCI_BUS_ID CUDA_VISIBLE_DEVICES=1,0 basalt-bench --community --submitter llama --model $pack --community-dir ~/basalt-runs   # 5070 + 5060 Ti peer
@@ -661,7 +617,6 @@ env CUDA_DEVICE_ORDER=PCI_BUS_ID CUDA_VISIBLE_DEVICES=0   basalt-bench --communi
 
 ### Notes
 - Keep the packs on the SSD array: `llm.modelDir` must be the array's mount point. Qwen4 reads n-gram rows from it on every token, and Flash-Next reads the experts that don't fit in RAM. Paths above assume `/models`.
-- To go back to llama-server as the default, set `basalt.autostart = false` and rebuild ([what moves with it](#which-engine-is-the-default)).
 - The release is built for Ubuntu. Here its binaries are patched for NixOS, and the server runs on nixpkgs' Python with nixpkgs' package versions rather than upstream's exact pins. To update Basalt, change `version` and `hash` in `modules/basalt/package.nix`.
 
 ## Model storage (optional SATA SSD array)
@@ -679,7 +634,7 @@ A=/dev/disk/by-id/ata-FIRST_SSD
 B=/dev/disk/by-id/ata-SECOND_SSD
 
 # 2. Stop the model services
-sudo systemctl stop llama-server llama-model-fetch
+sudo systemctl stop basalt basalt-fetch
 
 # 3. Create the striped array (512 KiB chunks suit ~2 MB expert reads)
 sudo wipefs -a $A $B
@@ -697,15 +652,15 @@ Then set `modelArray = true` in `settings.nix` → `llm`, commit and rebuild. Ch
 
 ```sh
 cat /proc/mdstat                    # md127 : active raid0 ...
-findmnt /opt/models                 # mounted from /dev/md127
+findmnt /models                     # mounted from /dev/md127
 sudo dd if=/dev/md/models of=/dev/null bs=4M count=1000 iflag=direct   # ~1 GB/s
 ```
 
 The old copies on the system disk are now hidden under the mount. To free that space:
 ```sh
-sudo systemctl stop llama-server
-sudo umount /opt/models && sudo rm -rf /opt/models/* && sudo mount /opt/models
-sudo systemctl start llama-server
+sudo systemctl stop basalt basalt-fetch
+sudo umount /models && sudo rm -rf /models/* && sudo mount /models
+sudo systemctl start basalt-fetch basalt
 ```
 
 The mount uses `nofail`, so the box still boots if the array is missing. The model services wait for the mount (`RequiresMountsFor`), so nothing downloads onto the system disk by mistake.
@@ -726,7 +681,7 @@ What `modules/opencode.nix` sets up:
 
 - `opencode` (OpenCode 2; numtide's `opencode2` package under its upstream name) and `opencode-pair`.
 - The `opencode` service: `opencode serve --service` as your user on `127.0.0.1:49374`. It is your OpenCode "background service", so `opencode` in a terminal attaches to the same server and sessions as the phone. Its password is generated once and kept in `~/.config/opencode/service.json`.
-- `/etc/opencode/opencode.json` with two providers: `llama` (llama-server, `:8080`, model `settings.llm.model`) and `basalt` (`:8081`, when Basalt is enabled). The default model is whichever engine starts at boot; switch per session in the app. Only one engine runs at a time, so pick the one that is running. The API key is copied for your user to `/var/lib/opencode/llm-key` at boot.
+- `/etc/opencode/opencode.json` with Basalt (`:8081`) as the provider and every model in `settings.basalt.models`. The default is the first; switch per session in the app. The API key is copied for your user to `/var/lib/opencode/llm-key` at boot.
 - Tailscale HTTPS at `https://llama.<tailnet>.ts.net:4096`, your Tailscale devices only (not Funnel).
 
 ### Pairing the phone
@@ -753,21 +708,18 @@ Check it: `systemctl status opencode opencode-tailscale-serve`, `opencode servic
 - Settings in `/etc/opencode/opencode.json` win over `~/.config/opencode/opencode.json`. Add MCP servers, agents or a cloud provider via `settings.opencode.extraConfig`.
 - `httpsPort = null` keeps it on localhost only; then pair over `ssh -L 49374:127.0.0.1:49374 llama` and plain `opencode pair`.
 
-## Tuning (settings.nix → `llm`)
+## Tuning (settings.nix)
 
-- Per-model flags go in that profile's `args`. For example, the `qwen4-35b` profile notes how to move the n-gram table to a GPU (`--override-tensor per_layer_token_embd=CUDA0`, the 5060 Ti here). Only try it with a smaller quant: at Q5 the table won't fit beside the layers. Any `--override-tensor` turns `--fit`'s placement off.
-- `devices`: which cards llama-server uses, in order, by `nvidia-smi` index (see *Card names and order*). Fastest link first.
-- `tensorSplit`: a manual split, one number per card in `devices` order, e.g. `"11,15"`. Leave it `null` to let `--fit` decide. Setting it turns `--fit`'s placement off.
-- `context`: per model. Qwen4 keeps a KV cache in only 10 of its 40 layers, so 128k is cheap.
+- `basalt.models` → `settings`: Basalt's per-model keys, such as `gpu`, `gpu-mode`, `max-context` and `kv`. [What fits where](#what-fits-where-dry-run) shows the effect of a change without loading anything.
+- `basalt.engineSettings`: the same kind of keys for every model. `ram-reserve-mib` is the RAM Basalt leaves for the rest of the system.
 - `gpus.powerLimits`: per-card power caps in watts, keyed by PCI bus ID, set at boot by the `gpu-power-limit` service. Get the IDs and allowed range with `nvidia-smi --query-gpu=index,name,pci.bus_id,power.default_limit,power.min_limit,power.max_limit --format=csv`. Token generation is memory-bound, so a modest cap (e.g. 5070 at 200 W, 5060 Ti at 150 W) costs a few percent of tok/s; prompt processing slows a bit more. Empty (the default) = stock.
-- `extraArgs`: anything else for every model. For example, `[ "--fit-target" "2048,1024" ]` leaves 2 GB free on the first card in `devices` (the 5070, which also runs the desktop) instead of 1 GB. Or MTP/speculative flags once they're documented for Qwen4.
 
 ## Gotchas
 
-**Desktop VRAM on the 5070.** `--fit` measures free VRAM when llama-server starts, which can be before anyone logs in. X, Firefox and other GPU apps on the 5070 then use some of the 1 GB it left spare. If the log shows CUDA out-of-memory errors on the 5070 after you open apps, raise its margin with `--fit-target` (see Tuning) and restart llama-server.
+**Desktop VRAM on the 5070.** Basalt places a model by the VRAM that is free when it loads, which can be before anyone logs in. X, Firefox and other GPU apps then need some of the 5070 too. If the log shows CUDA out-of-memory errors after you open apps, run `sudo systemctl restart basalt` with them open.
 
-**The second card's slot.** Layer splitting only passes small activations between cards, so a PCIe x1 riser barely affects generation speed. It does slow model loading, and prompt processing when experts are kept in RAM (they're copied to a GPU for each batch). If the board has both, use a PCIe 3.0 x1 slot rather than 2.0: it's twice as fast. Give a riser its own PSU cable rather than a daisy-chained one.
+**The second card's slot.** Only small activations pass between the cards, so a PCIe x1 riser barely affects generation speed. It does slow model loading. If the board has both, use a PCIe 3.0 x1 slot rather than 2.0: it's twice as fast. Give a riser its own PSU cable rather than a daisy-chained one.
 
-**RAM.** 32 GB is shared between the memory-mapped n-gram table, any experts `--fit` keeps in RAM, and the OS. Cold rows of the table simply stay on disk.
+**RAM.** 32 GB is shared between the experts Basalt keeps there, the tutor's speech models and the OS.
 
-**Power.** Stock limits are 250 W (5070) and 180 W (5060 Ti). Inference rarely holds both at the limit at once, because a layer split runs the cards one after the other. Caps are in Tuning.
+**Power.** Stock limits are 250 W (5070) and 180 W (5060 Ti). Caps are in Tuning.

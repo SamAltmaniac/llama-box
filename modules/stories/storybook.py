@@ -336,7 +336,7 @@ def llm_json(system, user):
     try:
         r = http_json(f"{CFG['llmUrl']}/chat/completions", payload, headers, timeout=600)
     except urllib.error.URLError as e:
-        die(f"The LLM at {CFG['llmUrl']} isn't answering ({e}). Is it running? systemctl status basalt llama-server")
+        die(f"The LLM at {CFG['llmUrl']} isn't answering ({e}). Is it running? systemctl status basalt")
     content = r["choices"][0]["message"]["content"]
     content = re.sub(r"^```(json)?|```$", "", content.strip()).strip()
     return json.loads(content)
@@ -472,12 +472,10 @@ class LocalPainter:
 
     def __enter__(self):
         w = self.weights()
-        # Whichever engine is up (never both, but a stop of one is harmless).
-        for unit in ("basalt", "llama-server"):
-            if subprocess.run(["systemctl", "is-active", "--quiet", unit]).returncode == 0:
-                say(f"Stopping {unit} to free the GPU (the tutor is off until painting ends)...")
-                subprocess.run(["systemctl", "stop", unit], check=True)
-                self.stopped.append(unit)
+        if subprocess.run(["systemctl", "is-active", "--quiet", "basalt"]).returncode == 0:
+            say("Stopping basalt to free the GPU (the tutor is off until painting ends)...")
+            subprocess.run(["systemctl", "stop", "basalt"], check=True)
+            self.stopped.append("basalt")
         env = dict(os.environ, CUDA_DEVICE_ORDER="PCI_BUS_ID", CUDA_VISIBLE_DEVICES=str(self.loc["gpu"]))
         args = [CFG["sdServer"],
                 "--listen-ip", "127.0.0.1", "--listen-port", str(self.port),

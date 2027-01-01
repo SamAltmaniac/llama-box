@@ -1,16 +1,12 @@
-# Basalt: the default engine, beside llama-server (settings.basalt, README "Basalt").
+# Basalt: the LLM engine (settings.basalt, README "Basalt").
 #
 # One Basalt server holds several models behind its router: a request's
 # `model` field picks one, and the server swaps engines on the fly (one
 # loaded at a time; clients wait through a swap). The stats page's model
 # menu (http://llama:<port>/) loads and unloads them by hand.
 #
-# Basalt and llama-server share the GPUs, so they never run together: the
-# units conflict, and starting one stops the other.
-#   sudo systemctl start basalt          # stops llama-server
-#   sudo systemctl start llama-server    # stops basalt
-# settings.basalt.autostart picks which one starts at boot and which one the
-# tutor and the other apps talk to (modules/engine.nix).
+# It starts at boot; the tutor and the other apps find it through
+# modules/engine.nix.
 #
 # basalt-fetch downloads each pack in settings.basalt.models that isn't on
 # disk yet into <llm.modelDir>/basalt/, one after another. The server only
@@ -18,7 +14,7 @@
 # download (restart it to pick up new ones).
 { config, lib, pkgs, settings, ... }:
 let
-  b = settings.basalt or { enable = false; };
+  b = settings.basalt;
   llm = settings.llm;
   keyFile = settings.remote.apiKeyFile;
 
@@ -41,7 +37,7 @@ let
 
   # The server writes a totals file beside its config, so it runs from a
   # copy in the state directory. The API key: Basalt reads the FIRST line of
-  # --api-key-file, while llama-server's key file starts with a comment, so
+  # --api-key-file, while the key file may start with a comment, so
   # the first key line is copied out.
   start = pkgs.writeShellScript "basalt-start" ''
     set -eu
@@ -84,7 +80,7 @@ let
     exit $rc
   '');
 in
-lib.mkIf b.enable {
+{
   environment.systemPackages = [ basalt ];
 
   systemd.tmpfiles.rules = [ "d ${packDir} 0755 root root -" ];
@@ -111,17 +107,15 @@ lib.mkIf b.enable {
 
   systemd.services.basalt = {
     description = "Basalt: ${lib.concatMapStringsSep ", " (m: m.alias) b.models}";
-    wantedBy = lib.optional b.autostart "multi-user.target";
-    conflicts = [ "llama-server.service" ];
+    wantedBy = [ "multi-user.target" ];
     wants = [ "network-online.target" ];
     after = [
       "network-online.target"
       "nvidia-persistenced.service"
-      "llama-server.service" # stop it (and free its VRAM) before starting
     ] ++ lib.optional (keyFile != null) "llama-api-key-init.service";
     requires = lib.optional (keyFile != null) "llama-api-key-init.service";
     unitConfig.RequiresMountsFor = llm.modelDir;
-    # GPU numbers are nvidia-smi's, as in settings.llm.devices.
+    # GPU numbers are nvidia-smi's, as in settings.basalt.models.
     environment.CUDA_DEVICE_ORDER = "PCI_BUS_ID";
     serviceConfig = {
       ExecStart = start;

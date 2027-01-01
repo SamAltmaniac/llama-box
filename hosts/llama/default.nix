@@ -7,7 +7,7 @@ in
   imports = [
     ./hardware.nix
     ./disko.nix
-    ../../modules/llama-server.nix
+    ../../modules/api-key.nix
     ../../modules/desktop
     ../../modules/remote-access.nix
     ../../modules/monitoring
@@ -31,7 +31,6 @@ in
     # Both cards are consumer Blackwell (RTX 5070, RTX 5060 Ti): sm_120 only.
     cudaCapabilities = [ "12.0" ];
   };
-  nixpkgs.overlays = [ inputs.llama-cpp.overlays.default ];
 
   nix.settings = {
     experimental-features = [ "nix-command" "flakes" ];
@@ -49,7 +48,7 @@ in
 
   # -------------------------------- RTX 5070 + RTX 5060 Ti (open driver)
   # The 5070 drives the display and computes; the 5060 Ti only computes.
-  # llama-server uses both (modules/llama-server.nix).
+  # Basalt uses both (settings.basalt.models).
   hardware.graphics.enable = true;
   services.xserver.videoDrivers = [ "nvidia" ];
   hardware.nvidia = {
@@ -68,7 +67,7 @@ in
     wantedBy = [ "multi-user.target" ];
     after = [ "nvidia-persistenced.service" ];
     wants = [ "nvidia-persistenced.service" ];
-    before = [ "llama-server.service" "basalt.service" ];
+    before = [ "basalt.service" ];
     serviceConfig = {
       Type = "oneshot";
       RemainAfterExit = true;
@@ -90,7 +89,7 @@ in
 
   networking.firewall = {
     enable = true;
-    allowedTCPPorts = [ 22 settings.llm.port ];
+    allowedTCPPorts = [ 22 ];
   };
 
   # ------------------------------------------------------------ users/ssh
@@ -119,7 +118,6 @@ in
     usbutils
     nvtopPackages.nvidia
     python3Packages.huggingface-hub # `hf download ...`
-    config.services.llama-box.package
   ];
 
   system.stateVersion = "26.11";
