@@ -29,6 +29,7 @@
     };
   };
 
+  # Where models are kept. What runs is `basalt`, below.
   llm = {
     # llama's 4-SSD array, mounted here by the host's local config. Models read
     # while answering (Basalt's experts and n-gram rows) need its speed.
@@ -37,155 +38,20 @@
     # true = mount a RAID 0 array of SATA SSDs (filesystem label "models") at
     # modelDir. Create the array once first: see README, "Model storage".
     modelArray = false;
-
-    # Which entry of `models` llama-server runs. Switch by changing this and
-    # rebuilding; the GGUF is downloaded on first use into modelDir/<name>/.
-    model = "qwen4-35b";
-
-    # Model profiles. Sizes are from the Hugging Face file lists (Dec 2026).
-    #   repo     Hugging Face repo
-    #   include  download patterns (a whole subfolder for split GGUFs)
-    #   file     the GGUF to load (first part, for split files)
-    #   context  context size for this model
-    #   args     extra llama-server flags for this model only
-    #   draft    optional: a speculative-decoding draft GGUF in the same folder
-    #   mmproj   optional: a vision projector GGUF in the same folder (images)
-    models = {
-      # Qwen4-35B-A3B: 35B total / 3B active MoE, + 20B n-gram embedding + 2B MTP.
-      # UD-Q5_K_XL = 43.2 GB in two parts. The n-gram table (per_layer_token_embd)
-      # stays memory-mapped in host RAM; the rest is a little more than the
-      # ~25 GB the two cards have free, so --fit keeps a few layers' experts in
-      # RAM (estimate). MTP is built into every quant. Other quants:
-      # UD-Q4_K_XL 36.2 GB (should fit on the GPUs entirely), UD-Q6_K_XL 52.2 GB,
-      # Q8_0 60 GB.
-      qwen4-35b = {
-        repo = "unsloth/Qwen4-35B-A3B-GGUF";
-        include = [ "UD-Q5_K_XL/*" ];
-        file = "UD-Q5_K_XL/Qwen4-35B-A3B-UD-Q5_K_XL-00001-of-00002.gguf";
-        # Cheap: only 10 of 40 layers keep a KV cache (2 KV heads, dim 256).
-        context = 131072;
-        # To put the n-gram table on a GPU (only with a smaller quant, after
-        # checking sizes in the load log). Note: any --override-tensor turns
-        # off --fit's automatic placement.
-        #   [ "--override-tensor" "per_layer_token_embd=CUDA0" ]  # CUDA0 = 5060 Ti
-        args = [ ];
-      };
-
-      # Inkling 2 Mini (Thinking Machines, Nov 2026, Apache 2.0): looped MoE,
-      # 26.4B total / 3.4B active; middle 12 layers run 3x per token.
-      # Q8_0 = 27.8 GB: a few GB of experts stay in RAM (--fit).
-      # Use ggml-org's GGUF: Unsloth's root-folder files use a looped layout
-      # only their llama.cpp fork loads.
-      inkling-2-mini = {
-        repo = "ggml-org/Inkling-2-Mini-GGUF";
-        include = [ "Inkling-2-Mini-Q8_0.gguf" ];
-        file = "Inkling-2-Mini-Q8_0.gguf";
-        context = 65536;
-        args = [ ];
-      };
-
-      # Gemma 4 26B-A4B (Google, Apache 2.0): MoE, 25.2B total / 3.8B active,
-      # 128 experts (8 + 1 shared), up to 256K context. Q8_0 = 26.9 GB: a few
-      # GB of experts stay in RAM (--fit).
-      gemma-4-26b = {
-        repo = "unsloth/gemma-4-26B-A4B-it-GGUF";
-        include = [ "gemma-4-26B-A4B-it-Q8_0.gguf" ];
-        file = "gemma-4-26B-A4B-it-Q8_0.gguf";
-        context = 131072;
-        args = [ ];
-      };
-
-      # Muse Glimmer 30B (Meta, Aug 2026, Apache 2.0): DENSE 29.6B, agent/tool
-      # tuned. Every token reads all weights, so it's the slowest profile.
-      # Dense layers that spill to the CPU are very slow, so the quant must fit
-      # in VRAM with its (larger, dense) KV cache: UD-Q5_K_XL = 21.8 GB.
-      # (UD-Q6_K_XL is 26.3 GB, too big for ~25 GB free.)
-      muse-glimmer-30b = {
-        repo = "unsloth/Muse-Glimmer-30B-GGUF";
-        include = [ "Muse-Glimmer-30B-UD-Q5_K_XL.gguf" ];
-        file = "Muse-Glimmer-30B-UD-Q5_K_XL.gguf";
-        context = 32768;
-        args = [ ];
-      };
-
-      # Muse Glimmer 1.5 (Meta, 2026-12-18, Apache 2.0): the same dense 30B
-      # with much better coding/agent training; text + image input. Meta's
-      # own GGUF: its 4-bit weights are quantization-aware trained, and the
-      # Q4_K file keeps those exact codes, so this 4-bit is as good as it
-      # gets (15.7 GB). Plus the DFlash-2 drafter (1.88 GB, speculative
-      # decoding: several tokens per step, same output) and the vision
-      # projector (1.66 GB). ~19.2 GB in all, split across both cards.
-      # Context is an estimate for what fits beside it: if it runs out of
-      # VRAM at start, drop to 32768.
-      "muse-glimmer-1.5" = {
-        repo = "meta-models/Muse-Glimmer-1.5-30B-GGUF";
-        include = [
-          "Muse-Glimmer-1.5-30B-INT4-Q4_K.gguf"
-          "dflash-Muse-Glimmer-1.5-30B-INT4-Q4_K.gguf"
-          "mmproj-Muse-Glimmer-1.5-30B-INT4.gguf"
-        ];
-        file = "Muse-Glimmer-1.5-30B-INT4-Q4_K.gguf";
-        draft = "dflash-Muse-Glimmer-1.5-30B-INT4-Q4_K.gguf";   # optional: drafter
-        mmproj = "mmproj-Muse-Glimmer-1.5-30B-INT4.gguf";       # optional: images
-        context = 65536;
-        # Flags from Meta's GETTING_STARTED.md. DFlash needs a recent
-        # llama.cpp (`nix flake update llama-cpp`). Sampling = Meta's
-        # defaults; a client's own temperature (e.g. the tutor's) still wins.
-        args = [
-          "--spec-type" "draft-dflash" "--spec-draft-n-max" "15"
-          "-ngld" "999"
-          "--image-max-tokens" "4096"
-          "--temp" "1.0" "--top-p" "0.95" "--top-k" "64"
-        ];
-      };
-    };
-
-    port = 8080;
-
-    # Which GPUs llama-server uses, in order. Names are nvidia-smi's indices
-    # (PCI bus order; the service sets CUDA_DEVICE_ORDER=PCI_BUS_ID so CUDA
-    # agrees): check with
-    #   nvidia-smi --query-gpu=index,name,pci.bus_id,pcie.link.width.current --format=csv
-    # Put the card on the fastest link first: when experts are kept in RAM,
-    # prompt processing copies them to the FIRST card for every batch.
-    # On this box: CUDA0 = RTX 5060 Ti (riser), CUDA1 = RTX 5070 (x16).
-    # null = all cards in index order.
-    devices = [ "CUDA1" "CUDA0" ];
-
-    # null = llama.cpp's --fit places layers by each card's free memory,
-    # leaving 1 GB spare per card, and keeps MoE experts in RAM if the model
-    # doesn't fit. Or a manual split, one number per card in `devices` order
-    # (5070 then 5060 Ti here), e.g. "11,15". A manual split turns --fit's
-    # placement off.
-    tensorSplit = null;
-
-    # Extra llama-server flags for every model.
-    extraArgs = [ ];
   };
 
-  # Basalt (modules/basalt, README "Basalt"): the default engine, with its own
-  # model packs. One Basalt server holds every model below; a request's
+  # Basalt (modules/basalt, README "Basalt"): the engine, with its own model
+  # packs. One Basalt server holds every model below; a request's
   # `model` (the alias) picks one and Basalt swaps on the fly, one loaded at
-  # a time. It and llama-server never run at once:
-  # `sudo systemctl start basalt` stops llama-server, and
-  # `sudo systemctl start llama-server` stops Basalt.
+  # a time.
   basalt = {
-    enable = true;
-
-    # true = Basalt is the default engine: it starts at boot instead of
-    # llama-server, and the tutor, diary, Story Time, Maths Time, OpenCode and
-    # the bar's llm dot use it, with the first model below. false = all of
-    # that goes back to llama-server and `llm.model`. (`remote.expose`
-    # publishes llama-server's port either way.)
-    autostart = true;
-
-    # Its own port, next to llama-server's.
+    # The API and the console page.
     port = 8081;
 
     # Packs, downloaded once each into <llm.modelDir>/basalt/ (235 GB for all
     # seven). Comment one out to skip it; delete its .basalt file to free
     # the space. The first one is loaded when the server starts, and is the
-    # one the tutor and the other apps use while Basalt is the default.
+    # one the tutor and the other apps use.
     #
     # Cards are nvidia-smi indices: "0" = 5060 Ti 16 GB on the x1 riser,
     # "1" = 5070 12 GB on x16. In a list the first is the main card: it runs
@@ -584,15 +450,16 @@
   };
 
   remote = {
-    # How llama-server (API + chat UI) is reachable beyond the LAN, via Tailscale:
+    # How Basalt (API + console) is reachable beyond the LAN, via Tailscale:
     #   "funnel"  - public HTTPS at https://<hostName>.<tailnet>.ts.net,
     #               reachable by anyone; the API key below is the gate
     #   "tailnet" - same HTTPS URL, but only your own Tailscale devices
     #   null      - Tailscale runs, nothing is exposed through it
-    expose = "funnel";
+    expose = "tailnet";
 
-    # API keys for llama-server, one per line, kept on the machine and NEVER in
-    # this repo. If the file is missing, a random key is generated at boot.
+    # Basalt's API key, kept on the machine and NEVER in this repo. Basalt
+    # takes one key: the first line that isn't a comment. If the file is
+    # missing, a random key is generated at boot.
     # Read it with: sudo cat /var/lib/llama-secrets/api-keys
     # The key is required on the LAN port too. null = no key (tailnet/LAN only).
     apiKeyFile = "/var/lib/llama-secrets/api-keys";

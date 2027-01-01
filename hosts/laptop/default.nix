@@ -63,7 +63,7 @@ in
   # Wi-Fi: `nmtui` in a terminal.
   networking.networkmanager.enable = true;
 
-  # Reaches llama (llama-server, the tutor, Grafana) by name.
+  # Reaches llama (Basalt, the tutor, Grafana) by name.
   # One-time: sudo tailscale up
   services.tailscale.enable = true;
 

@@ -14,18 +14,12 @@
 { config, lib, pkgs, settings, ... }:
 let
   t = settings.tutor;
-  llm = settings.llm;
   engine = import ../engine.nix { inherit lib settings; };
-  basalt = settings.basalt or { enable = false; };
 
-  # Model sources: llama-server, plus Basalt when it is on. The tutor runs on
-  # the default engine's model (modules/engine.nix). The other models have no
-  # entry in Open WebUI's database, and Open WebUI shows such models to admin
-  # accounts only, so a child's account still only gets the tutor.
-  # Only one engine runs at a time; the other source's models are simply
-  # missing from the list until it is started.
-  apiBases = [ "http://127.0.0.1:${toString llm.port}/v1" ]
-    ++ lib.optional basalt.enable "http://127.0.0.1:${toString basalt.port}/v1";
+  # The tutor runs on Basalt's first model (modules/engine.nix). The other
+  # models have no entry in Open WebUI's database, and Open WebUI shows such
+  # models to admin accounts only, so a child's account only gets the tutor.
+  apiBase = "http://127.0.0.1:${toString engine.port}/v1";
   keyFile = settings.remote.apiKeyFile;
 
   webuiPort = 8090;
@@ -47,9 +41,9 @@ let
     id = "tutor";
     name = t.presetName;
     baseModel = engine.model;
-    # The tutor's base model is hidden and carries her prompt. On Basalt that
-    # is also the model you chat with yourself, so admins get a plain entry.
-    plainChat = engine.isBasalt;
+    # The tutor's base model is hidden and carries her prompt. It is also the
+    # model you chat with yourself, so admins get a plain entry.
+    plainChat = true;
     description = "Answers questions with examples, and asks what to find out next.";
     voice = t.voice;
     # settings.tutor.thinking: reason before answering (slower, more
@@ -71,16 +65,15 @@ let
       ${pkgs.openssl}/bin/openssl rand -hex 32 > ${secretsDir}/webui-secret-key
     fi
     ${if keyFile != null then ''
-      # First key in llama-server's key file (skipping comments).
+      # First key in the key file (skipping comments).
       key=$(grep -v '^#' ${keyFile} | grep -m1 . || true)
     '' else ''
       key=none
     ''}
     {
       echo "WEBUI_SECRET_KEY=$(cat ${secretsDir}/webui-secret-key)"
-      # One key per entry of OPENAI_API_BASE_URLS (Basalt uses the same key file).
-      echo "OPENAI_API_KEYS=${lib.concatMapStringsSep ";" (_: "$key") apiBases}"
-      # Read by the diary, Story Time and Maths Time, which talk to the default engine.
+      echo "OPENAI_API_KEYS=$key"
+      # Read by the diary, Story Time and Maths Time.
       echo "OPENAI_API_KEY=$key"
     } > ${envFile}.tmp
     mv ${envFile}.tmp ${envFile}
@@ -117,13 +110,12 @@ lib.mkIf t.enable {
       ENABLE_MESSAGE_RATING = "False";
       ENABLE_EVALUATION_ARENA_MODELS = "False";
 
-      # llama-server, and Basalt if enabled (keys come from the env file).
-      # Basalt's models are admin-only; see apiBases above.
+      # Basalt (the key comes from the env file).
       ENABLE_OLLAMA_API = "False";
-      OPENAI_API_BASE_URLS = lib.concatStringsSep ";" apiBases;
+      OPENAI_API_BASE_URLS = apiBase;
       # Open WebUI uses the list above; the diary, Story Time and Maths Time
-      # read this one: the default engine.
-      OPENAI_API_BASE_URL = "http://127.0.0.1:${toString engine.port}/v1";
+      # read this one.
+      OPENAI_API_BASE_URL = apiBase;
       DEFAULT_MODELS = preset.id;
 
       # Background tasks run on the base model without the tutor's rules, so
@@ -192,7 +184,7 @@ lib.mkIf t.enable {
     after = lib.optional (keyFile != null) "llama-api-key-init.service";
     wants = lib.optional (keyFile != null) "llama-api-key-init.service";
     # Not RemainAfterExit: it runs again on every Open WebUI (re)start, so a
-    # changed llama-server key is picked up by `systemctl restart open-webui`.
+    # changed API key is picked up by `systemctl restart open-webui`.
     serviceConfig = {
       Type = "oneshot";
       ExecStart = initEnv;

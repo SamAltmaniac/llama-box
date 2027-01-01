@@ -6,9 +6,8 @@
 #     127.0.0.1 only. It is the user's "background service", so the
 #     terminal `opencode` and `opencode pair` find and share it.
 #   - /etc/opencode/opencode.json (system config, overrides the user's):
-#     providers for llama-server and, if enabled, Basalt, with the API key
-#     read from a user-readable copy; default model = whichever engine
-#     starts at boot.
+#     Basalt as the provider, with the API key read from a user-readable
+#     copy; default model = the first in settings.basalt.models.
 #   - Tailscale HTTPS on https://<host>.<tailnet>.ts.net:<httpsPort>, your
 #     Tailscale devices only, which is what the phone connects to.
 #   - `opencode-pair`: prints the one-time link + QR code for the app,
@@ -20,8 +19,8 @@ let
   oc = settings.opencode or { enable = false; };
   user = settings.user.name;
   home = "/home/${user}";
-  llm = settings.llm;
-  basalt = settings.basalt or { enable = false; };
+  basalt = settings.basalt;
+  engine = import ./engine.nix { inherit lib settings; };
   keyFile = settings.remote.apiKeyFile;
 
   # The same llm-agents (and binary cache) that desktop-config gets goose and
@@ -59,25 +58,11 @@ let
     inherit models;
   };
 
-  m = llm.models.${llm.model};
-  basaltOn = basalt.enable or false;
-
   ocConfig = {
     "$schema" = "https://opencode.ai/config.json";
-    # Default model for new sessions; pick the other one per session in the
-    # app or TUI. Only one engine runs at a time (see README "Basalt").
-    model =
-      if basaltOn && (basalt.autostart or false)
-      then "basalt/${(lib.head basalt.models).alias}" # the pack Basalt loads first
-      else "llama/${llm.model}";
+    # Default model for new sessions; pick another per session in the app or TUI.
+    model = "basalt/${engine.model}";
     providers = {
-      llama = provider "llama-server (this box)" llm.port {
-        ${llm.model} = {
-          name = "${llm.model} (llama.cpp)";
-          limit = limits m.context;
-        };
-      };
-    } // lib.optionalAttrs basaltOn {
       # Every pack in settings.basalt.models; asking for one makes Basalt
       # swap to it (one loaded at a time).
       basalt = provider "Basalt (this box)" basalt.port (lib.listToAttrs (map (bm: {
@@ -90,8 +75,8 @@ let
     };
   } // (oc.extraConfig or { });
 
-  # Copies the first key line of llama-server's key file (the key Basalt
-  # also uses) to a file only the user can read.
+  # Copies the API key (the key file's first key line) to a file only the
+  # user can read.
   keyCopy = pkgs.writeShellScript "opencode-llm-key" ''
     set -eu
     umask 077
@@ -159,7 +144,7 @@ lib.mkIf oc.enable {
   environment.etc."opencode/opencode.json".text = builtins.toJSON ocConfig;
 
   systemd.services.opencode-llm-key = lib.mkIf (keyFile != null) {
-    description = "Copy the llama-server API key for OpenCode";
+    description = "Copy the LLM API key for OpenCode";
     wantedBy = [ "multi-user.target" ];
     requires = [ "llama-api-key-init.service" ];
     after = [ "llama-api-key-init.service" ];

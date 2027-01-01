@@ -4,7 +4,7 @@
   GET  /v1/audio/voices   voice list for Open WebUI's settings
   GET  /health
 
-Runs on the CPU (the GPUs belong to llama-server). The model (~330 MB) and
+Runs on the CPU (the GPUs belong to Basalt). The model (~330 MB) and
 voices come from Hugging Face (hexgrad/Kokoro-82M) on first start, into
 HF_HOME; after that it works offline.
 """

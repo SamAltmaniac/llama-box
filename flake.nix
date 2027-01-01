@@ -1,5 +1,5 @@
 {
-  description = "llama: RTX 5070 + RTX 5060 Ti box serving local LLMs with llama.cpp";
+  description = "llama: RTX 5070 + RTX 5060 Ti box serving local LLMs with Basalt";
 
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.11";
@@ -15,17 +15,10 @@
     # only hits numtide's binary cache with its own pinned nixpkgs. Bump just
     # the agents with `nix flake update desktop-config/llm-agents`.
     desktop-config.url = "github:SamAltmaniac/desktop-config";
-
-    # llama.cpp master: Qwen4 (arch "qwen4exp") support is newer than the
-    # nixpkgs llama-cpp package. Bump with `nix flake update llama-cpp`.
-    llama-cpp = {
-      url = "github:ggml-org/llama.cpp";
-      inputs.nixpkgs.follows = "nixpkgs";
-    };
   };
 
   outputs =
-    { self, nixpkgs, disko, llama-cpp, ... }@inputs:
+    { self, nixpkgs, disko, ... }@inputs:
     let
       system = "x86_64-linux";
       settings = import ./settings.nix;
@@ -34,7 +27,7 @@
     in
     {
       # Bare metal: RTX 5070 (display + CUDA) and RTX 5060 Ti (CUDA), both on
-      # the open NVIDIA driver; llama-server, desktop, monitoring.
+      # the open NVIDIA driver; Basalt, desktop, monitoring.
       nixosConfigurations.llama = nixpkgs.lib.nixosSystem {
         inherit system specialArgs;
         modules = [
